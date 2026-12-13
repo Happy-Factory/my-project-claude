@@ -9,14 +9,24 @@ const VALID = {
 };
 
 describe('loadConfig', () => {
-  it('applies defaults: 15m access tokens, 30d refresh tokens, port 3000', () => {
+  it('applies defaults: 15m/30d tokens, port 3000, 100 auth requests/hour, no proxy', () => {
     expect(loadConfig(VALID)).toEqual({
       databaseUrl: VALID.DATABASE_URL,
       jwtSecret: VALID.JWT_SECRET,
       accessTtlSec: 900,
       refreshTtlSec: 2592000,
       port: 3000,
+      authRateLimitPerHour: 100,
+      trustProxy: false,
     });
+  });
+
+  it.each([
+    ['1', 1],
+    ['true', true],
+    ['loopback, 10.0.0.0/8', 'loopback, 10.0.0.0/8'],
+  ])('passes TRUST_PROXY=%s to Express as %p', (raw, expected) => {
+    expect(loadConfig({ ...VALID, TRUST_PROXY: raw }).trustProxy).toEqual(expected);
   });
 
   it('reads overrides from the environment', () => {

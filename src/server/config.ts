@@ -22,7 +22,16 @@ const envSchema = z.object({
     .positive()
     .default(30 * 24 * 3600),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  AUTH_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(100),
+  // Hop count ("1"), true, or a list of trusted subnets, as Express's `trust proxy` accepts.
+  TRUST_PROXY: z.string().optional(),
 });
+
+const parseTrustProxy = (raw: string | undefined): boolean | number | string => {
+  if (raw === undefined || raw === '' || raw === 'false') return false;
+  if (raw === 'true') return true;
+  return /^\d+$/.test(raw) ? Number(raw) : raw;
+};
 
 export interface ServerConfig {
   databaseUrl: string;
@@ -30,6 +39,8 @@ export interface ServerConfig {
   accessTtlSec: number;
   refreshTtlSec: number;
   port: number;
+  authRateLimitPerHour: number;
+  trustProxy: boolean | number | string;
 }
 
 export class ConfigError extends Error {
@@ -55,5 +66,7 @@ export const loadConfig = (env: Record<string, string | undefined> = process.env
     accessTtlSec: value.ACCESS_TOKEN_TTL_SEC,
     refreshTtlSec: value.REFRESH_TOKEN_TTL_SEC,
     port: value.PORT,
+    authRateLimitPerHour: value.AUTH_RATE_LIMIT_PER_HOUR,
+    trustProxy: parseTrustProxy(value.TRUST_PROXY),
   };
 };

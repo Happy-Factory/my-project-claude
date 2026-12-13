@@ -1,4 +1,4 @@
-import { Router, type CookieOptions, type Response } from 'express';
+import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import { AppError } from '../http/errors';
 import { ok } from '../http/response';
@@ -25,12 +25,17 @@ export interface AuthControllerDeps {
   authService: AuthService;
   accessTtlSec: number;
   refreshTtlSec: number;
+  /** Separate limiters, so a page that refreshes often doesn't eat into the login budget. */
+  limitLogin: RequestHandler;
+  limitRefresh: RequestHandler;
 }
 
 export const createAuthRouter = ({
   authService,
   accessTtlSec,
   refreshTtlSec,
+  limitLogin,
+  limitRefresh,
 }: AuthControllerDeps): Router => {
   const router = Router();
 
@@ -51,12 +56,12 @@ export const createAuthRouter = ({
     return typeof value === 'string' ? value : undefined;
   };
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', limitLogin, async (req, res) => {
     const { email, password } = parseBody(loginSchema, req.body);
     sendSession(res, await authService.login(email, password));
   });
 
-  router.post('/refresh', async (req, res) => {
+  router.post('/refresh', limitRefresh, async (req, res) => {
     try {
       sendSession(res, await authService.refresh(readCookie(req.cookies)));
     } catch (error) {

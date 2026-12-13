@@ -34,6 +34,8 @@ const main = async (): Promise<void> => {
     users,
     accessTtlSec: config.accessTtlSec,
     refreshTtlSec: config.refreshTtlSec,
+    rateLimit: { max: config.authRateLimitPerHour, windowSec: 3600 },
+    trustProxy: config.trustProxy,
   });
   const server = app.listen(config.port, () => {
     logWarn('main', `API listening on http://localhost:${config.port}`);

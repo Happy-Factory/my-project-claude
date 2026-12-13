@@ -16,10 +16,11 @@ const ACCESS_TTL_SEC = 3600;
 const REFRESH_TTL_SEC = 30 * 24 * 3600;
 
 interface BuildOptions {
+  rateLimit?: { max: number; windowSec: number };
   now?: () => number;
 }
 
-const buildApp = ({ now = Date.now }: BuildOptions = {}) => {
+const buildApp = ({ rateLimit, now = Date.now }: BuildOptions = {}) => {
   const users = createFakeUserRepository([TEST_USER]);
   const tokenService = createTokenService({
     secret: 'test-secret-that-is-at-least-32-bytes-long!!',
@@ -38,6 +39,7 @@ const buildApp = ({ now = Date.now }: BuildOptions = {}) => {
     users,
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
+    ...(rateLimit ? { rateLimit } : {}),
   });
 };
 
@@ -126,6 +128,26 @@ describe('auth API', () => {
 
       expect(res.status).toBe(415);
       expect(res.body).toMatchObject({ success: false, error: { code: 'UNSUPPORTED_BODY' } });
+    });
+
+    it('returns 429 with Retry-After once the login limit is reached', async () => {
+      const app = buildApp({ rateLimit: { max: 2, windowSec: 3600 } });
+      await login(app);
+      await login(app);
+      const res = await login(app);
+
+      expect(res.status).toBe(429);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'RATE_LIMITED' } });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(3600);
+    });
+
+    it('counts login and refresh separately', async () => {
+      const app = buildApp({ rateLimit: { max: 1, windowSec: 3600 } });
+      const cookie = refreshCookieOf(await login(app));
+
+      const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
+      expect(res.status).toBe(200);
     });
 
     it('returns 400 for malformed JSON', async () => {
