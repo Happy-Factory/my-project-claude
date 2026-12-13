@@ -14,11 +14,13 @@ import {
 describe('authClient', () => {
   let fetchFn: FetchMock;
   let tokenStore: ReturnType<typeof createTokenStore>;
+  let sleep: jest.Mock<Promise<void>, [number]>;
 
-  const build = () => createAuthClient({ fetchFn, tokenStore });
+  const build = () => createAuthClient({ fetchFn, tokenStore, sleep });
 
   beforeEach(() => {
     fetchFn = createFetchMock();
+    sleep = jest.fn<Promise<void>, [number]>(async () => undefined);
     tokenStore = createTokenStore({ storage: createMemoryStorage(), now: () => NOW });
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -92,6 +94,29 @@ describe('authClient', () => {
 
       await expect(build().refresh()).resolves.toBeNull();
       expect(tokenStore.get()).toBeNull();
+    });
+
+    it('retries after a REFRESH_RACE, by when the other tab has stored the rotated cookie', async () => {
+      const token = tokenValidFor(3600);
+      fetchFn
+        .mockResolvedValueOnce(errorResponse(409, 'REFRESH_RACE'))
+        .mockResolvedValueOnce(sessionResponse(token));
+
+      await expect(build().refresh()).resolves.toBe(token);
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+      expect(sleep).toHaveBeenCalledTimes(1);
+      expect(tokenStore.get()).toBe(token);
+    });
+
+    it('gives up after repeated races without signing the user out', async () => {
+      const token = tokenValidFor(3600);
+      tokenStore.save(token);
+      fetchFn.mockResolvedValue(errorResponse(409, 'REFRESH_RACE'));
+
+      await expect(build().refresh()).resolves.toBeNull();
+      expect(fetchFn).toHaveBeenCalledTimes(3);
+      // A race is not a rejected session: the cookie in the jar is still good.
+      expect(tokenStore.get()).toBe(token);
     });
 
     it('returns null and logs on network errors, keeping the current token', async () => {

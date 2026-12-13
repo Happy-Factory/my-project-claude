@@ -31,9 +31,15 @@ describe('Prisma repositories', () => {
         create: jest.fn().mockResolvedValue({ id: 'rt-1' }),
         findUnique: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        count: jest.fn().mockResolvedValue(0),
       };
+      // The callback runs against the same delegate, standing in for the transaction client.
+      const $transaction = jest.fn((run: (tx: unknown) => unknown) =>
+        run({ refreshToken: delegate }),
+      );
       const repo = createPrismaRefreshTokenRepository({
         refreshToken: delegate,
+        $transaction,
       } as unknown as RefreshTokenDb);
       return { delegate, repo };
     };
@@ -58,6 +64,39 @@ describe('Prisma repositories', () => {
       expect(delegate.updateMany).toHaveBeenCalledWith({
         where: { familyId: 'fam-1', revokedAt: null },
         data: { revokedAt: AT },
+      });
+    });
+
+    it('rotate revokes and creates inside one transaction', async () => {
+      const { delegate, repo } = build();
+      const next = { userId: 'u', tokenHash: 'h2', familyId: 'f', expiresAt: AT };
+
+      await expect(repo.rotate('rt-1', AT, next)).resolves.toEqual({ id: 'rt-1' });
+      expect(delegate.updateMany).toHaveBeenCalledWith({
+        where: { id: 'rt-1', revokedAt: null },
+        data: { revokedAt: AT },
+      });
+      expect(delegate.create).toHaveBeenCalledWith({ data: next });
+    });
+
+    it('rotate creates nothing and returns null when the token was already revoked', async () => {
+      const { delegate, repo } = build();
+      delegate.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        repo.rotate('rt-1', AT, { userId: 'u', tokenHash: 'h2', familyId: 'f', expiresAt: AT }),
+      ).resolves.toBeNull();
+      expect(delegate.create).not.toHaveBeenCalled();
+    });
+
+    it('hasActiveToken counts only unrevoked, unexpired tokens in the family', async () => {
+      const { delegate, repo } = build();
+
+      await expect(repo.hasActiveToken('fam-1', AT)).resolves.toBe(false);
+      delegate.count.mockResolvedValueOnce(1);
+      await expect(repo.hasActiveToken('fam-1', AT)).resolves.toBe(true);
+      expect(delegate.count).toHaveBeenCalledWith({
+        where: { familyId: 'fam-1', revokedAt: null, expiresAt: { gt: AT } },
       });
     });
 

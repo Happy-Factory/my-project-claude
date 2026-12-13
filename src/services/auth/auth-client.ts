@@ -19,7 +19,16 @@ export interface AuthClientOptions {
   tokenStore: TokenStore;
   baseUrl?: string;
   fetchFn?: FetchLike;
+  /** Injected so tests don't wait on real timers. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/**
+ * Another tab rotated the shared refresh cookie a moment ago (server answers 409). By the time we
+ * retry, the browser normally holds that tab's new cookie, so the retry succeeds.
+ */
+const RACE_RETRIES = 2;
+const RACE_RETRY_DELAY_MS = 300;
 
 export class AuthRequestError extends Error {
   constructor(
@@ -45,6 +54,9 @@ const readJson = async (res: FetchResponse): Promise<unknown> => {
   }
 };
 
+const errorCodeOf = (body: unknown): unknown =>
+  (body as { error?: { code?: unknown } } | undefined)?.error?.code;
+
 const extractAccessToken = (body: unknown): string | null => {
   const token = (body as { data?: { accessToken?: unknown } } | undefined)?.data?.accessToken;
   return typeof token === 'string' && token !== '' ? token : null;
@@ -62,6 +74,10 @@ export const createAuthClient = ({
   baseUrl = '/api/v1',
   // Wrapped so `fetch` is looked up at call time and keeps `window` as its receiver.
   fetchFn = (url, init) => fetch(url, init),
+  sleep = (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    }),
 }: AuthClientOptions): AuthClient => {
   // The refresh cookie is scoped to /api/v1/auth, so every call must send credentials.
   const post = (path: string, init: RequestInit = {}) =>
@@ -83,7 +99,7 @@ export const createAuthClient = ({
     return token;
   };
 
-  const refresh = async (): Promise<string | null> => {
+  const refresh = async (attempt = 0): Promise<string | null> => {
     let res: FetchResponse;
     try {
       res = await post('refresh');
@@ -93,7 +109,18 @@ export const createAuthClient = ({
       return null;
     }
 
-    const token = res.ok ? extractAccessToken(await readJson(res)) : null;
+    const body = await readJson(res);
+    if (res.status === 409 && errorCodeOf(body) === 'REFRESH_RACE') {
+      if (attempt >= RACE_RETRIES) {
+        // Still a race, not a rejected session: keep the token rather than signing the user out.
+        warn('refresh', `gave up after ${attempt + 1} attempts racing another tab`);
+        return null;
+      }
+      await sleep(RACE_RETRY_DELAY_MS);
+      return refresh(attempt + 1);
+    }
+
+    const token = res.ok ? extractAccessToken(body) : null;
     if (token === null) {
       warn('refresh', `session could not be refreshed (HTTP ${res.status})`);
       tokenStore.clear();
@@ -114,5 +141,5 @@ export const createAuthClient = ({
     }
   };
 
-  return { login, refresh, logout };
+  return { login, refresh: () => refresh(), logout };
 };

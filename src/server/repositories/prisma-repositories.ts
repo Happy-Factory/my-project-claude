@@ -2,7 +2,7 @@ import type { PrismaClient } from '../generated/prisma/client';
 import type { RefreshTokenRepository, UserRepository } from './types';
 
 export type UserDb = Pick<PrismaClient, 'user'>;
-export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken'>;
+export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
 
 // passwordHash is selected for login only; controllers must not return UserRecord as-is.
 const USER_SELECT = { id: true, email: true, passwordHash: true, createdAt: true } as const;
@@ -23,10 +23,25 @@ export const createPrismaRefreshTokenRepository = (db: RefreshTokenDb): RefreshT
     });
     return count === 1;
   },
+  rotate: (id, at, next) =>
+    db.$transaction(async (tx) => {
+      const { count } = await tx.refreshToken.updateMany({
+        where: { id, revokedAt: null },
+        data: { revokedAt: at },
+      });
+      if (count !== 1) return null;
+      return tx.refreshToken.create({ data: next });
+    }),
   revokeFamily: async (familyId, at) => {
     await db.refreshToken.updateMany({
       where: { familyId, revokedAt: null },
       data: { revokedAt: at },
     });
+  },
+  hasActiveToken: async (familyId, at) => {
+    const count = await db.refreshToken.count({
+      where: { familyId, revokedAt: null, expiresAt: { gt: at } },
+    });
+    return count > 0;
   },
 });

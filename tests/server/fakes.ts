@@ -28,7 +28,11 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
       rows.push(row);
       return row;
     },
-    findByHash: async (tokenHash) => rows.find((row) => row.tokenHash === tokenHash) ?? null,
+    // A copy, like a DB read: later writes must not show through a record already fetched.
+    findByHash: async (tokenHash) => {
+      const row = rows.find((candidate) => candidate.tokenHash === tokenHash);
+      return row ? { ...row } : null;
+    },
     revoke: async (id, at) => {
       const row = rows.find((candidate) => candidate.id === id && candidate.revokedAt === null);
       if (!row) return false;
@@ -42,6 +46,22 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
           row.revokedAt = at;
         });
     },
+    // No await between the revoke and the push, so this is atomic like the DB transaction.
+    rotate: async (id, at, next) => {
+      const row = rows.find((candidate) => candidate.id === id && candidate.revokedAt === null);
+      if (!row) return null;
+      row.revokedAt = at;
+      const created: RefreshTokenRecord = { id: randomUUID(), revokedAt: null, ...next };
+      rows.push(created);
+      return created;
+    },
+    hasActiveToken: async (familyId, at) =>
+      rows.some(
+        (row) =>
+          row.familyId === familyId &&
+          row.revokedAt === null &&
+          row.expiresAt.getTime() > at.getTime(),
+      ),
   };
 };
 

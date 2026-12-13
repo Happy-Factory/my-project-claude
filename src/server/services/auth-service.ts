@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { unauthorized } from '../http/errors';
+import { AppError, unauthorized } from '../http/errors';
 import { logWarn } from '../http/log';
 import type { RefreshTokenRepository, UserRepository } from '../repositories/types';
 import type { TokenService } from './token-service';
@@ -22,6 +22,12 @@ export interface AuthServiceDeps {
   refreshTokens: RefreshTokenRepository;
   tokenService: TokenService;
   refreshTtlSec: number;
+  /**
+   * How long after rotation a returning token counts as a race between tabs sharing one cookie
+   * jar rather than as theft. Long enough for a sibling tab's response to land, short enough that
+   * a copied token can't wait it out.
+   */
+  reuseGraceSec?: number;
   now?: () => number;
   verifyPassword?: (plain: string, hash: string) => Promise<boolean>;
 }
@@ -37,33 +43,50 @@ const invalidCredentials = () =>
   unauthorized('INVALID_CREDENTIALS', 'Email or password is incorrect');
 const invalidRefreshToken = () =>
   unauthorized('INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired');
+// 409, not 401: the session is fine, and the client should retry with the cookie it now holds.
+export const REFRESH_RACE = 'REFRESH_RACE';
+const refreshRace = () =>
+  new AppError(409, REFRESH_RACE, 'Refresh token was just rotated by another request');
+
+const DEFAULT_REUSE_GRACE_SEC = 10;
 
 export const createAuthService = ({
   users,
   refreshTokens,
   tokenService,
   refreshTtlSec,
+  reuseGraceSec = DEFAULT_REUSE_GRACE_SEC,
   now = Date.now,
   verifyPassword = (plain, hash) => bcrypt.compare(plain, hash),
 }: AuthServiceDeps): AuthService => {
-  const issueSession = async (userId: string, familyId: string): Promise<Session> => {
+  const newRefreshToken = (userId: string, familyId: string) => {
     const refreshToken = tokenService.generateRefreshToken();
     const refreshExpiresAt = new Date(now() + refreshTtlSec * 1000);
-    await refreshTokens.create({
+    const row = {
       userId,
       familyId,
       tokenHash: tokenService.hashRefreshToken(refreshToken),
       expiresAt: refreshExpiresAt,
-    });
-    const accessToken = await tokenService.issueAccessToken(userId);
-    return { accessToken, refreshToken, refreshExpiresAt };
+    };
+    return { refreshToken, refreshExpiresAt, row };
   };
+
+  const toSession = async (
+    userId: string,
+    { refreshToken, refreshExpiresAt }: { refreshToken: string; refreshExpiresAt: Date },
+  ): Promise<Session> => ({
+    accessToken: await tokenService.issueAccessToken(userId),
+    refreshToken,
+    refreshExpiresAt,
+  });
 
   const login = async (email: string, password: string): Promise<Session> => {
     const user = await users.findByEmail(email);
     const matches = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     if (!user || !matches) throw invalidCredentials();
-    return issueSession(user.id, randomUUID());
+    const next = newRefreshToken(user.id, randomUUID());
+    await refreshTokens.create(next.row);
+    return toSession(user.id, next);
   };
 
   const refresh = async (refreshToken: string | undefined): Promise<Session> => {
@@ -73,6 +96,12 @@ export const createAuthService = ({
 
     const at = new Date(now());
     if (record.revokedAt !== null) {
+      // A race only if the token was rotated (a live successor exists), not logged out or killed.
+      // Nothing is issued for the stale token, so a thief inside the window gains nothing.
+      const withinGrace = at.getTime() - record.revokedAt.getTime() < reuseGraceSec * 1000;
+      if (withinGrace && (await refreshTokens.hasActiveToken(record.familyId, at))) {
+        throw refreshRace();
+      }
       // A rotated-out token coming back means it was copied. We can't tell the thief from the
       // user, so the whole chain dies and both must log in again.
       await refreshTokens.revokeFamily(record.familyId, at);
@@ -81,13 +110,13 @@ export const createAuthService = ({
     }
     if (record.expiresAt.getTime() <= at.getTime()) throw invalidRefreshToken();
 
-    if (!(await refreshTokens.revoke(record.id, at))) {
-      // Another request revoked it between our read and write: same signal as reuse.
-      await refreshTokens.revokeFamily(record.familyId, at);
-      logWarn('refresh', `concurrent refresh with one token; revoked family for ${record.userId}`);
-      throw invalidRefreshToken();
+    const next = newRefreshToken(record.userId, record.familyId);
+    if (!(await refreshTokens.rotate(record.id, at, next.row))) {
+      // Another request rotated it between our read and write: the tightest race of all.
+      logWarn('refresh', `concurrent refresh with one token for user ${record.userId}`);
+      throw refreshRace();
     }
-    return issueSession(record.userId, record.familyId);
+    return toSession(record.userId, next);
   };
 
   const logout = async (refreshToken: string | undefined): Promise<void> => {

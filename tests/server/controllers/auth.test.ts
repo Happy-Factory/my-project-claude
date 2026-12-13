@@ -15,7 +15,11 @@ import {
 const ACCESS_TTL_SEC = 3600;
 const REFRESH_TTL_SEC = 30 * 24 * 3600;
 
-const buildApp = () => {
+interface BuildOptions {
+  now?: () => number;
+}
+
+const buildApp = ({ now = Date.now }: BuildOptions = {}) => {
   const users = createFakeUserRepository([TEST_USER]);
   const tokenService = createTokenService({
     secret: 'test-secret-that-is-at-least-32-bytes-long!!',
@@ -26,6 +30,7 @@ const buildApp = () => {
     refreshTokens: createFakeRefreshTokenRepository(),
     tokenService,
     refreshTtlSec: REFRESH_TTL_SEC,
+    now,
   });
   return createApp({
     authService,
@@ -123,14 +128,28 @@ describe('auth API', () => {
       expect(refreshCookieOf(res).split(';')[0]).not.toBe(first.split(';')[0]);
     });
 
-    it('returns 401 and clears the cookie when the token is reused', async () => {
+    it('returns 401 and clears the cookie when the token is reused after the grace period', async () => {
+      let now = Date.now();
+      const app = buildApp({ now: () => now });
+      const first = refreshCookieOf(await login(app));
+      await request(app).post('/api/v1/auth/refresh').set('Cookie', first);
+      now += 60_000;
+      const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', first);
+
+      expect(res.status).toBe(401);
+      expect(refreshCookieOf(res)).toMatch(/refresh_token=;/);
+    });
+
+    it('returns 409 and keeps the cookie when another tab rotated the token moments ago', async () => {
       const app = buildApp();
       const first = refreshCookieOf(await login(app));
       await request(app).post('/api/v1/auth/refresh').set('Cookie', first);
       const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', first);
 
-      expect(res.status).toBe(401);
-      expect(refreshCookieOf(res)).toMatch(/refresh_token=;/);
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'REFRESH_RACE' } });
+      // Clearing it here would delete the fresh cookie the other tab just received.
+      expect(res.headers['set-cookie']).toBeUndefined();
     });
 
     it('returns 401 without a cookie', async () => {

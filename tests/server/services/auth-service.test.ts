@@ -13,6 +13,7 @@ import {
 
 const T0 = Date.UTC(2026, 11, 13, 0, 0, 0);
 const REFRESH_TTL_SEC = 30 * 24 * 3600;
+const REUSE_GRACE_SEC = 10;
 
 describe('authService', () => {
   let now: number;
@@ -32,6 +33,7 @@ describe('authService', () => {
         refreshTokens,
         tokenService,
         refreshTtlSec: REFRESH_TTL_SEC,
+        reuseGraceSec: REUSE_GRACE_SEC,
         now: () => now,
         verifyPassword,
       }),
@@ -96,10 +98,11 @@ describe('authService', () => {
       expect(refreshTokens.rows[1].familyId).toBe(refreshTokens.rows[0].familyId);
     });
 
-    it('revokes the whole family when a revoked token is reused', async () => {
+    it('revokes the whole family when a revoked token is reused after the grace period', async () => {
       const { auth } = build();
       const first = await auth.login(TEST_USER.email, TEST_PASSWORD);
       const second = await auth.refresh(first.refreshToken);
+      now = T0 + REUSE_GRACE_SEC * 1000;
 
       await expect(auth.refresh(first.refreshToken)).rejects.toMatchObject({ status: 401 });
       // The legitimate holder of `second` is logged out too: we can't tell who the thief is.
@@ -112,6 +115,7 @@ describe('authService', () => {
       const deviceA = await auth.login(TEST_USER.email, TEST_PASSWORD);
       const deviceB = await auth.login(TEST_USER.email, TEST_PASSWORD);
       await auth.refresh(deviceA.refreshToken);
+      now = T0 + REUSE_GRACE_SEC * 1000;
       await expect(auth.refresh(deviceA.refreshToken)).rejects.toBeDefined();
 
       await expect(auth.refresh(deviceB.refreshToken)).resolves.toBeDefined();
@@ -134,7 +138,23 @@ describe('authService', () => {
       await expect(auth.refresh(undefined)).rejects.toMatchObject({ status: 401 });
     });
 
-    it('treats a lost race on the same token as reuse', async () => {
+    it('reports a token rotated moments ago as a race, keeping the family alive', async () => {
+      // Two tabs share one cookie jar: tab B sends the token tab A has just rotated out.
+      const { auth } = build();
+      const first = await auth.login(TEST_USER.email, TEST_PASSWORD);
+      const second = await auth.refresh(first.refreshToken);
+      now = T0 + REUSE_GRACE_SEC * 1000 - 1;
+
+      await expect(auth.refresh(first.refreshToken)).rejects.toMatchObject({
+        status: 409,
+        code: 'REFRESH_RACE',
+      });
+      // No session is issued for the stale token, but the winner's token still works.
+      expect(refreshTokens.rows).toHaveLength(2);
+      await expect(auth.refresh(second.refreshToken)).resolves.toBeDefined();
+    });
+
+    it('reports a lost race on the same token as REFRESH_RACE, not as reuse', async () => {
       const { auth } = build();
       const session = await auth.login(TEST_USER.email, TEST_PASSWORD);
       const results = await Promise.allSettled([
@@ -142,11 +162,30 @@ describe('authService', () => {
         auth.refresh(session.refreshToken),
       ]);
 
-      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      const winners = results.filter((result) => result.status === 'fulfilled');
+      const losers = results.filter((result) => result.status === 'rejected');
+      expect(winners).toHaveLength(1);
+      expect(losers).toHaveLength(1);
+      expect((losers[0] as PromiseRejectedResult).reason).toMatchObject({ code: 'REFRESH_RACE' });
+
+      const { refreshToken } = (winners[0] as PromiseFulfilledResult<{ refreshToken: string }>)
+        .value;
+      await expect(auth.refresh(refreshToken)).resolves.toBeDefined();
     });
   });
 
   describe('logout', () => {
+    it('rejects a just-logged-out token with 401, not as a race (no live successor)', async () => {
+      const { auth } = build();
+      const session = await auth.login(TEST_USER.email, TEST_PASSWORD);
+      await auth.logout(session.refreshToken);
+
+      await expect(auth.refresh(session.refreshToken)).rejects.toMatchObject({
+        status: 401,
+        code: 'INVALID_REFRESH_TOKEN',
+      });
+    });
+
     it('revokes the presented token so it can no longer refresh', async () => {
       const { auth } = build();
       const session = await auth.login(TEST_USER.email, TEST_PASSWORD);

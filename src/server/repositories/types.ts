@@ -33,5 +33,12 @@ export interface RefreshTokenRepository {
   findByHash: (tokenHash: string) => Promise<RefreshTokenRecord | null>;
   /** Returns false if the token was already revoked, so two concurrent refreshes can't both win. */
   revoke: (id: string, at: Date) => Promise<boolean>;
+  /**
+   * Revokes `id` and stores its successor atomically, so no reader ever sees the old token
+   * revoked without the new one. Returns null, creating nothing, if `id` was already revoked.
+   */
+  rotate: (id: string, at: Date, next: NewRefreshToken) => Promise<RefreshTokenRecord | null>;
   revokeFamily: (familyId: string, at: Date) => Promise<void>;
+  /** True while the family still has a usable token, i.e. the session lives on. */
+  hasActiveToken: (familyId: string, at: Date) => Promise<boolean>;
 }

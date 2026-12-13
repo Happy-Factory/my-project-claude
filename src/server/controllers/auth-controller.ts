@@ -1,8 +1,9 @@
 import { Router, type CookieOptions, type Response } from 'express';
 import { z } from 'zod';
+import { AppError } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
-import type { AuthService, Session } from '../services/auth-service';
+import { REFRESH_RACE, type AuthService, type Session } from '../services/auth-service';
 
 export const REFRESH_COOKIE = 'refresh_token';
 
@@ -60,7 +61,9 @@ export const createAuthRouter = ({
       sendSession(res, await authService.refresh(readCookie(req.cookies)));
     } catch (error) {
       // A dead cookie would make the client retry forever; drop it before reporting the error.
-      clearCookie(res);
+      // Not on a race: the browser already holds the sibling tab's fresh cookie under this name.
+      const isRace = error instanceof AppError && error.code === REFRESH_RACE;
+      if (!isRace) clearCookie(res);
       throw error;
     }
   });
