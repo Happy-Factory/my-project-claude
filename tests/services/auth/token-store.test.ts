@@ -76,6 +76,26 @@ describe('createTokenStore', () => {
     expect(store.get()).toBeNull();
   });
 
+  it('leeway 内のトークンは get では null だが、まだ有効なので保存先からは削除しない', () => {
+    const storage = createMemoryStorage();
+    const store = createTokenStore({ storage, now: () => NOW_MS, leewaySec: 60 });
+    const token = createJwt({ exp: NOW_SEC + 30 });
+    store.save(token);
+
+    expect(store.get()).toBeNull();
+    // 先回りの refresh が一時的に失敗したとき、呼び出し側がこのトークンに戻れるように残す。
+    expect(store.getUnexpired()).toBe(token);
+  });
+
+  it('getUnexpired は期限切れのトークンには null を返し、保存先から削除する', () => {
+    const storage = createMemoryStorage();
+    const store = createTokenStore({ storage, now: () => NOW_MS, leewaySec: 60 });
+    store.save(createJwt({ exp: NOW_SEC - 1 }));
+
+    expect(store.getUnexpired()).toBeNull();
+    expect(storage.getItem('auth.accessToken')).toBeNull();
+  });
+
   it('clear で保存したトークンを削除する', () => {
     const storage = createMemoryStorage();
     const store = createTokenStore({ storage, now: () => NOW_MS });

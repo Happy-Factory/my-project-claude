@@ -1,6 +1,6 @@
 import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
-import { ERROR_CODES, type SessionData } from '../../api/contract';
+import type { SessionData } from '../../api/contract';
 import { AppError } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
@@ -69,10 +69,11 @@ export const createAuthRouter = ({
     try {
       sendSession(res, await authService.refresh(readCookie(req.cookies)));
     } catch (error) {
-      // A dead cookie would make the client retry forever; drop it before reporting the error.
-      // Not on a race: the browser already holds the sibling tab's fresh cookie under this name.
-      const isRace = error instanceof AppError && error.code === ERROR_CODES.REFRESH_RACE;
-      if (!isRace) clearCookie(res);
+      // Drop the cookie only when the server rejected the session (401): a dead cookie would make
+      // the client retry forever. Not on a 409 race (the browser already holds the sibling tab's
+      // fresh cookie) nor on a 500 (an outage must not turn into a forced re-login).
+      const sessionRejected = error instanceof AppError && error.status === 401;
+      if (sessionRejected) clearCookie(res);
       throw error;
     }
   });
