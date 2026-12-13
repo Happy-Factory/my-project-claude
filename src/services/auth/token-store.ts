@@ -10,8 +10,16 @@ export interface TokenStoreOptions extends ExpiryOptions {
 
 export interface TokenStore {
   save: (token: string) => void;
-  /** Returns only a usable token; expired or malformed ones are removed on read. */
+  /**
+   * Returns a token only if it is good for more than `leewaySec`, so callers refresh early.
+   * Expired or malformed tokens are removed; one that is merely close to expiry is kept.
+   */
   get: () => string | null;
+  /**
+   * Returns the token while it has not actually expired, ignoring the leeway: the fallback when
+   * an early refresh failed for a temporary reason.
+   */
+  getUnexpired: () => string | null;
   clear: () => void;
 }
 
@@ -58,22 +66,32 @@ export const createTokenStore = ({
     }
   };
 
-  const get = (): string | null => {
+  /** Reads the stored token, removing it only once it is really unusable (expired or malformed). */
+  const readUnexpired = (fn: string): string | null => {
     let token: string | null;
     try {
       token = resolveStorage()?.getItem(key) ?? null;
     } catch (error) {
-      warn('get', error);
+      warn(fn, error);
       return null;
     }
 
     if (token === null) return null;
-    if (isTokenExpired(token, { now, leewaySec })) {
+    if (isTokenExpired(token, { now })) {
       clear();
       return null;
     }
     return token;
   };
 
-  return { save, get, clear };
+  const getUnexpired = (): string | null => readUnexpired('getUnexpired');
+
+  const get = (): string | null => {
+    const token = readUnexpired('get');
+    // Inside the leeway: report "no token" so the caller refreshes, but keep it as a fallback.
+    if (token === null || isTokenExpired(token, { now, leewaySec })) return null;
+    return token;
+  };
+
+  return { save, get, getUnexpired, clear };
 };

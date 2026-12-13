@@ -65,6 +65,34 @@ describe('apiClient', () => {
     expect(authHeaderOf(fetchFn, 0)).toBe(`Bearer ${fresh}`);
   });
 
+  it('falls back to the still-valid token when the early refresh fails for a temporary reason', async () => {
+    // A 429 or 5xx from /auth/refresh leaves the store alone, and the token has 30s left.
+    const token = tokenValidFor(30);
+    tokenStore.save(token);
+    refresh.mockResolvedValue(null);
+    fetchFn.mockResolvedValue(jsonResponse(200, {}));
+
+    const res = await build().request('/me');
+
+    expect(res.status).toBe(200);
+    expect(authHeaderOf(fetchFn, 0)).toBe(`Bearer ${token}`);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends without Authorization when the early refresh was rejected (store cleared)', async () => {
+    tokenStore.save(tokenValidFor(30));
+    // The auth client clears the store when /auth/refresh answers 401.
+    refresh.mockImplementation(async () => {
+      tokenStore.clear();
+      return null;
+    });
+    fetchFn.mockResolvedValue(jsonResponse(401, {}));
+
+    await build().request('/me');
+
+    expect(authHeaderOf(fetchFn, 0)).toBeNull();
+  });
+
   it('sends without Authorization when there is no token and refresh fails', async () => {
     refresh.mockResolvedValue(null);
     fetchFn.mockResolvedValue(jsonResponse(401, {}));

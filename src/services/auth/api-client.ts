@@ -41,7 +41,9 @@ export const createApiClient = ({
     let token = tokenStore.get();
     let refreshed = false;
     if (token === null) {
-      token = await refreshOnce();
+      // If the refresh failed for a temporary reason (429, 5xx, offline) the auth client kept the
+      // store intact, so a token still inside its lifetime is better than sending none.
+      token = (await refreshOnce()) ?? tokenStore.getUnexpired();
       refreshed = true;
     }
 
