@@ -17,7 +17,9 @@ const COOKIE_BASE: CookieOptions = {
 };
 
 const loginSchema = z.object({
-  email: z.email().max(254),
+  // Lowercased so the lookup matches however the user typed it; the DB stores only lowercase
+  // (CHECK "User_email_lowercase"), so this is the one form a stored address can have.
+  email: z.email().max(254).toLowerCase(),
   // The upper bound stops multi-megabyte passwords from being fed to bcrypt.
   password: z.string().min(1).max(1024),
 });

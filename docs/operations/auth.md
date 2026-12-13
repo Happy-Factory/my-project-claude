@@ -100,6 +100,18 @@ DB のリセットを提案してくる（コミット 73a324c のメッセー�
 | `20261126000000_init_users_tasks` | `User`、`Task`（ベースライン） |
 | `20261213000000_add_refresh_tokens` | `RefreshToken`（`tokenHash` に一意インデックス、`userId`・`familyId` にインデックス、`User` 削除でカスケード） |
 
+### マイグレーション `20261214000000_lowercase_user_email`
+
+既存の `User.email` を小文字に変換し、CHECK 制約 `User_email_lowercase` を追加する（#16）。
+大文字小文字だけが違うアドレスが既に 2 つあると、一意制約に違反してマイグレーション全体がロールバックされる。
+その場合は該当アカウントを手作業で統合または変更してから、もう一度 `npm run prisma:migrate` を実行する。
+
+事前の確認:
+
+```sql
+SELECT lower(email), count(*) FROM "User" GROUP BY 1 HAVING count(*) > 1;
+```
+
 ### 既知の課題: RefreshToken 行の掃除
 
 失効済み・期限切れの `RefreshToken` 行を削除する処理はまだない。refresh とログインのたびに行が増え続ける。

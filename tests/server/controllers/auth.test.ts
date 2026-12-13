@@ -84,6 +84,18 @@ describe('auth API', () => {
       expect(cookie).toMatch(new RegExp(`Max-Age=${REFRESH_TTL_SEC}`));
     });
 
+    it.each(['ALICE@EXAMPLE.COM', 'Alice@Example.com'])(
+      'logs in regardless of the email letter case (%s)',
+      async (email) => {
+        // Users type their address however they like; only the stored, lowercase form matters.
+        const res = await request(buildApp())
+          .post('/api/v1/auth/login')
+          .send({ email, password: TEST_PASSWORD });
+
+        expect(res.status).toBe(200);
+      },
+    );
+
     it('returns 401 for bad credentials without setting a cookie', async () => {
       const res = await request(buildApp())
         .post('/api/v1/auth/login')
