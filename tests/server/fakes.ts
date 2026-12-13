@@ -1,0 +1,74 @@
+import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import type {
+  RefreshTokenRecord,
+  RefreshTokenRepository,
+  UserRecord,
+  UserRepository,
+} from '../../src/server/repositories/types';
+
+/** Cost 4 keeps tests fast; production hashes use cost 12. */
+export const hashPassword = (password: string): string => bcrypt.hashSync(password, 4);
+
+export const createFakeUserRepository = (users: UserRecord[] = []): UserRepository => ({
+  findByEmail: async (email) => users.find((user) => user.email === email) ?? null,
+  findById: async (id) => users.find((user) => user.id === id) ?? null,
+});
+
+export interface FakeRefreshTokenRepository extends RefreshTokenRepository {
+  rows: RefreshTokenRecord[];
+}
+
+export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository => {
+  const rows: RefreshTokenRecord[] = [];
+  return {
+    rows,
+    create: async (input) => {
+      const row: RefreshTokenRecord = { id: randomUUID(), revokedAt: null, ...input };
+      rows.push(row);
+      return row;
+    },
+    // A copy, like a DB read: later writes must not show through a record already fetched.
+    findByHash: async (tokenHash) => {
+      const row = rows.find((candidate) => candidate.tokenHash === tokenHash);
+      return row ? { ...row } : null;
+    },
+    revoke: async (id, at) => {
+      const row = rows.find((candidate) => candidate.id === id && candidate.revokedAt === null);
+      if (!row) return false;
+      row.revokedAt = at;
+      return true;
+    },
+    revokeFamily: async (familyId, at) => {
+      rows
+        .filter((row) => row.familyId === familyId && row.revokedAt === null)
+        .forEach((row) => {
+          row.revokedAt = at;
+        });
+    },
+    // No await between the revoke and the push, so this is atomic like the DB transaction.
+    rotate: async (id, at, next) => {
+      const row = rows.find((candidate) => candidate.id === id && candidate.revokedAt === null);
+      if (!row) return null;
+      row.revokedAt = at;
+      const created: RefreshTokenRecord = { id: randomUUID(), revokedAt: null, ...next };
+      rows.push(created);
+      return created;
+    },
+    hasActiveToken: async (familyId, at) =>
+      rows.some(
+        (row) =>
+          row.familyId === familyId &&
+          row.revokedAt === null &&
+          row.expiresAt.getTime() > at.getTime(),
+      ),
+  };
+};
+
+export const TEST_USER: UserRecord = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'alice@example.com',
+  passwordHash: hashPassword('correct horse battery staple'),
+  createdAt: new Date('2026-11-26T00:00:00Z'),
+};
+export const TEST_PASSWORD = 'correct horse battery staple';

@@ -6,3 +6,4 @@ package-lock.json
 .codex
 .agents
 *.md
+src/server/generated

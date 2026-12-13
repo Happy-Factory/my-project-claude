@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/server/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Task {
+  id        String     @id @db.Uuid
+  title     String     @db.VarChar(200)
+  status    TaskStatus @default(todo)
+  userId    String     @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @db.Timestamptz(3)
+  User      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model User {
+  id            String         @id @db.Uuid
+  email         String         @unique @db.VarChar(254)
+  passwordHash  String         @db.VarChar(255)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @db.Timestamptz(3)
+  Task          Task[]
+  refreshTokens RefreshToken[]
+}
+
+/// Access tokens are stateless JWTs and are never stored; only refresh tokens live here.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  /// sha256 of the token: a DB leak must not yield usable credentials.
+  tokenHash String    @unique @db.Char(64)
+  /// Shared by every token in one rotation chain so reuse of a revoked token can kill the chain.
+  familyId  String    @db.Uuid
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+enum TaskStatus {
+  todo
+  done
+}
