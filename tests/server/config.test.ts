@@ -1,0 +1,42 @@
+/**
+ * @jest-environment node
+ */
+import { loadConfig } from '../../src/server/config';
+
+const VALID = {
+  DATABASE_URL: 'postgres://localhost/db',
+  JWT_SECRET: 'x'.repeat(32),
+};
+
+describe('loadConfig', () => {
+  it('applies defaults: 24h access tokens, 30d refresh tokens, port 3000', () => {
+    expect(loadConfig(VALID)).toEqual({
+      databaseUrl: VALID.DATABASE_URL,
+      jwtSecret: VALID.JWT_SECRET,
+      accessTtlSec: 86400,
+      refreshTtlSec: 2592000,
+      port: 3000,
+    });
+  });
+
+  it('reads overrides from the environment', () => {
+    const config = loadConfig({ ...VALID, ACCESS_TOKEN_TTL_SEC: '900', PORT: '4000' });
+    expect(config).toMatchObject({ accessTtlSec: 900, port: 4000 });
+  });
+
+  it('refuses a secret shorter than 32 bytes, naming the variable but not its value', () => {
+    const run = () => loadConfig({ ...VALID, JWT_SECRET: 'short-secret' });
+
+    expect(run).toThrow(/JWT_SECRET/);
+    expect(run).not.toThrow(/short-secret/);
+  });
+
+  it('counts bytes, not characters, for the secret length', () => {
+    // 11 three-byte characters = 33 bytes, though only 11 characters long.
+    expect(() => loadConfig({ ...VALID, JWT_SECRET: 'あ'.repeat(11) })).not.toThrow();
+  });
+
+  it('lists every missing variable at once', () => {
+    expect(() => loadConfig({})).toThrow(/DATABASE_URL.*JWT_SECRET|JWT_SECRET.*DATABASE_URL/s);
+  });
+});

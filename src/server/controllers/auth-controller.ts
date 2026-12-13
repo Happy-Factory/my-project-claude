@@ -1,0 +1,75 @@
+import { Router, type CookieOptions, type Response } from 'express';
+import { z } from 'zod';
+import { ok } from '../http/response';
+import { parseBody } from '../http/validate';
+import type { AuthService, Session } from '../services/auth-service';
+
+export const REFRESH_COOKIE = 'refresh_token';
+
+// httpOnly keeps it out of reach of XSS; the narrow path means it's only sent to /auth/*.
+const COOKIE_BASE: CookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: '/api/v1/auth',
+};
+
+const loginSchema = z.object({
+  email: z.email().max(254),
+  // The upper bound stops multi-megabyte passwords from being fed to bcrypt.
+  password: z.string().min(1).max(1024),
+});
+
+export interface AuthControllerDeps {
+  authService: AuthService;
+  accessTtlSec: number;
+  refreshTtlSec: number;
+}
+
+export const createAuthRouter = ({
+  authService,
+  accessTtlSec,
+  refreshTtlSec,
+}: AuthControllerDeps): Router => {
+  const router = Router();
+
+  const sendSession = (res: Response, session: Session) => {
+    res.cookie(REFRESH_COOKIE, session.refreshToken, {
+      ...COOKIE_BASE,
+      maxAge: refreshTtlSec * 1000,
+    });
+    res
+      .status(200)
+      .json(ok({ accessToken: session.accessToken, tokenType: 'Bearer', expiresIn: accessTtlSec }));
+  };
+
+  const clearCookie = (res: Response) => res.clearCookie(REFRESH_COOKIE, COOKIE_BASE);
+
+  const readCookie = (cookies: unknown): string | undefined => {
+    const value = (cookies as Record<string, unknown> | undefined)?.[REFRESH_COOKIE];
+    return typeof value === 'string' ? value : undefined;
+  };
+
+  router.post('/login', async (req, res) => {
+    const { email, password } = parseBody(loginSchema, req.body);
+    sendSession(res, await authService.login(email, password));
+  });
+
+  router.post('/refresh', async (req, res) => {
+    try {
+      sendSession(res, await authService.refresh(readCookie(req.cookies)));
+    } catch (error) {
+      // A dead cookie would make the client retry forever; drop it before reporting the error.
+      clearCookie(res);
+      throw error;
+    }
+  });
+
+  router.post('/logout', async (req, res) => {
+    await authService.logout(readCookie(req.cookies));
+    clearCookie(res);
+    res.status(204).end();
+  });
+
+  return router;
+};
