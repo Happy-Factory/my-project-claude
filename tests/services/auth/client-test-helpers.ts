@@ -14,7 +14,7 @@ export const jsonResponse = (status: number, body?: unknown): FetchResponse => (
 export const sessionResponse = (accessToken: string): FetchResponse =>
   jsonResponse(200, {
     success: true,
-    data: { accessToken, tokenType: 'Bearer', expiresIn: 86400 },
+    data: { accessToken, tokenType: 'Bearer', expiresIn: 900 },
   });
 
 export const errorResponse = (status: number, code: string): FetchResponse =>

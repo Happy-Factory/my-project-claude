@@ -9,19 +9,19 @@ const VALID = {
 };
 
 describe('loadConfig', () => {
-  it('applies defaults: 24h access tokens, 30d refresh tokens, port 3000', () => {
+  it('applies defaults: 15m access tokens, 30d refresh tokens, port 3000', () => {
     expect(loadConfig(VALID)).toEqual({
       databaseUrl: VALID.DATABASE_URL,
       jwtSecret: VALID.JWT_SECRET,
-      accessTtlSec: 86400,
+      accessTtlSec: 900,
       refreshTtlSec: 2592000,
       port: 3000,
     });
   });
 
   it('reads overrides from the environment', () => {
-    const config = loadConfig({ ...VALID, ACCESS_TOKEN_TTL_SEC: '900', PORT: '4000' });
-    expect(config).toMatchObject({ accessTtlSec: 900, port: 4000 });
+    const config = loadConfig({ ...VALID, ACCESS_TOKEN_TTL_SEC: '1800', PORT: '4000' });
+    expect(config).toMatchObject({ accessTtlSec: 1800, port: 4000 });
   });
 
   it('refuses a secret shorter than 32 bytes, naming the variable but not its value', () => {

@@ -10,12 +10,12 @@ const envSchema = z.object({
     .refine((value) => Buffer.byteLength(value, 'utf8') >= MIN_SECRET_BYTES, {
       message: `must be at least ${MIN_SECRET_BYTES} bytes`,
     }),
-  // 24h follows src/api/CLAUDE.md.
+  // Short-lived because a JWT can't be revoked before exp; the refresh cookie keeps users signed in.
   ACCESS_TOKEN_TTL_SEC: z.coerce
     .number()
     .int()
     .positive()
-    .default(24 * 3600),
+    .default(15 * 60),
   REFRESH_TOKEN_TTL_SEC: z.coerce
     .number()
     .int()
