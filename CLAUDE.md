@@ -6,10 +6,12 @@
 |---|---|---|
 | フロントエンド | React 18 + Vite（SPA） | `src/main.tsx`、`src/components/`、`src/services/` |
 | API サーバー | Express 5（Controllers / Services / Repositories、依存性注入） | `src/server/` |
+| API 契約（サーバーとクライアントで共有） | 型と定数のみ（Express・Node に依存しない） | `src/api/contract.ts` |
 | DB | PostgreSQL + Prisma 7 | `prisma/`（生成クライアントは `src/server/generated/`、git 管理外） |
 | 言語 | TypeScript | |
 | テスト | Jest + React Testing Library、API は supertest | `tests/` |
 | フォーマッタ | Prettier（行長 100）。ESLint は未導入 | |
+| ドキュメント | API リファレンスと運用ガイド | `docs/`（目次は `docs/README.md`） |
 
 ## コマンド
 
@@ -28,6 +30,19 @@ npm test                 # テスト（test:coverage は 80% のしきい値付�
 
 - 成功: `{ success: true, data, timestamp, version }`
 - エラー: `{ success: false, error: { code, message, details? }, timestamp }`
+
+型とエラーコードの正本は `src/api/contract.ts`（`SuccessBody` / `ErrorBody`、`ERROR_CODES`）。
+
+- エラーコードは文字列で直接書かず、`ERROR_CODES.XXX` を使う（打ち間違いを型チェックで検出するため）
+- 新しいエラーコードやレスポンスの型は、まず `contract.ts` に追加する
+- `contract.ts` に Express・Node・Prisma を import しない。クライアントのバンドルにも含まれるため
+- テストではエラーコードをあえて文字列（`'REFRESH_RACE'` など）で検証する。定数の値がうっかり変わったときに気付けるようにするため
+
+## ドキュメント
+
+- `docs/api/`: API リファレンス（エンドポイント、エラーコード、Cookie、クライアントの動作）
+- `docs/operations/`: 運用ガイド（環境変数、`TRUST_PROXY`、レート制限、マイグレーション）
+- API の振る舞い（ステータス、エラーコード、Cookie、環境変数）を変えたときは、同じ PR で `docs/` も更新する
 
 コミットメッセージは Conventional Commits に従うこと。
 
