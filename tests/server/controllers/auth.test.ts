@@ -196,6 +196,30 @@ describe('auth API', () => {
       expect(res.headers['set-cookie']).toBeUndefined();
     });
 
+    it('returns 500 and keeps the cookie when refresh fails unexpectedly (e.g. DB down)', async () => {
+      // The session may be fine; deleting the cookie would turn an outage into a forced re-login.
+      const tokenService = createTokenService({
+        secret: 'test-secret-that-is-at-least-32-bytes-long!!',
+        accessTtlSec: ACCESS_TTL_SEC,
+      });
+      const app = createApp({
+        authService: {
+          login: jest.fn(),
+          logout: jest.fn(),
+          refresh: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432')),
+        },
+        tokenService,
+        users: createFakeUserRepository([TEST_USER]),
+        accessTtlSec: ACCESS_TTL_SEC,
+        refreshTtlSec: REFRESH_TTL_SEC,
+      });
+
+      const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', 'refresh_token=x');
+
+      expect(res.status).toBe(500);
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+
     it('returns 401 without a cookie', async () => {
       const res = await request(buildApp()).post('/api/v1/auth/refresh');
       expect(res.status).toBe(401);
