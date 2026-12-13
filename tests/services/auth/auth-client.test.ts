@@ -96,6 +96,22 @@ describe('authClient', () => {
       expect(tokenStore.get()).toBeNull();
     });
 
+    it.each([
+      ['rate-limited', errorResponse(429, 'RATE_LIMITED')],
+      ['a server error', errorResponse(500, 'INTERNAL_ERROR')],
+      ['a gateway error', errorResponse(502, 'UNKNOWN_ERROR')],
+      ['a 200 without a token', jsonResponse(200, { success: true, data: {} })],
+    ])('returns null but keeps the token when %s', async (_label, response) => {
+      // Only a 401 means the session is gone; anything else is the server's problem, not ours.
+      const token = tokenValidFor(3600);
+      tokenStore.save(token);
+      fetchFn.mockResolvedValue(response);
+
+      await expect(build().refresh()).resolves.toBeNull();
+      expect(tokenStore.get()).toBe(token);
+      expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/\[DEBUG\].*refresh/));
+    });
+
     it('retries after a REFRESH_RACE, by when the other tab has stored the rotated cookie', async () => {
       const token = tokenValidFor(3600);
       fetchFn

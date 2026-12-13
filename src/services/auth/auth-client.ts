@@ -123,7 +123,9 @@ export const createAuthClient = ({
     const token = res.ok ? extractAccessToken(body) : null;
     if (token === null) {
       warn('refresh', `session could not be refreshed (HTTP ${res.status})`);
-      tokenStore.clear();
+      // Only 401 means the session is gone. A 429 or an outage is temporary, like being offline:
+      // signing the user out for it would turn a brief server problem into a forced re-login.
+      if (res.status === 401) tokenStore.clear();
       return null;
     }
     tokenStore.save(token);
