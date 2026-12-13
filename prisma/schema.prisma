@@ -21,6 +21,8 @@ model Task {
 
 model User {
   id            String         @id @db.Uuid
+  /// Always lowercase: login lowercases before looking it up. Enforced by the CHECK constraint
+  /// "User_email_lowercase" (migration 20261214000000), which Prisma's schema cannot express.
   email         String         @unique @db.VarChar(254)
   passwordHash  String         @db.VarChar(255)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)

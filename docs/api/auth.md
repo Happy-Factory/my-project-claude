@@ -125,10 +125,15 @@ Browser                                   API server                      DB
 
 | フィールド | 検証（`auth-controller.ts` の `loginSchema`） |
 | --- | --- |
-| `email` | Zod の `z.email()`、最大 254 文字 |
+| `email` | Zod の `z.email()`、最大 254 文字。検証後に小文字へ変換する |
 | `password` | 1〜1024 文字。上限は巨大なパスワードを bcrypt に食わせないため |
 
-メールアドレスは正規化（小文字化など）せず、そのまま完全一致で検索する。
+メールアドレスは小文字に変換してから検索するので、`Alice@Example.com` でも `alice@example.com` でも同じユーザーになる。
+DB には小文字のアドレスしか保存できない（CHECK 制約 `User_email_lowercase`）。
+
+WHY: 大文字小文字の違いだけでログインに失敗させないため。DB 側でも制約をかけるのは、API を通らない
+経路（今後の登録処理や手作業の INSERT）で大文字を含むアドレスが保存されると、そのユーザーが二度と
+ログインできなくなるため。
 
 ```bash
 curl -i -X POST http://localhost:3000/api/v1/auth/login \
