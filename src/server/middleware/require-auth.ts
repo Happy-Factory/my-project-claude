@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { ERROR_CODES } from '../../api/contract';
 import { unauthorized } from '../http/errors';
 import type { TokenService } from '../services/token-service';
 
@@ -13,7 +14,8 @@ export const requireAuth =
   (tokenService: TokenService): RequestHandler =>
   async (req, res, next) => {
     const match = BEARER_PATTERN.exec(req.headers.authorization ?? '');
-    if (!match) throw unauthorized('UNAUTHORIZED', 'Authorization: Bearer <token> is required');
+    if (!match)
+      throw unauthorized(ERROR_CODES.UNAUTHORIZED, 'Authorization: Bearer <token> is required');
 
     const { userId } = await tokenService.verifyAccessToken(match[1]);
     (res.locals as AuthLocals).userId = userId;

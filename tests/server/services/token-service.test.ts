@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { SignJWT } from 'jose';
 import { createTokenService } from '../../../src/server/services/token-service';
 import { AppError } from '../../../src/server/http/errors';
 
@@ -70,6 +71,23 @@ describe('tokenService', () => {
     })}.`;
 
     await expect(build().verifyAccessToken(unsigned)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it.each([
+    ['no sub', {}],
+    ['an empty sub', { sub: '' }],
+    ['a non-string sub', { sub: 42 }],
+  ])('rejects a correctly signed token with %s', async (_label, claims) => {
+    // A valid signature alone must not authenticate: without a subject there is no user.
+    const token = await new SignJWT(claims as Record<string, unknown>)
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setExpirationTime(T0 / 1000 + 3600)
+      .sign(new TextEncoder().encode(SECRET));
+
+    await expect(build().verifyAccessToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_TOKEN',
+    });
   });
 
   it('never logs the token when verification fails', async () => {

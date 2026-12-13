@@ -14,6 +14,7 @@ import {
 
 const ACCESS_TTL_SEC = 3600;
 const REFRESH_TTL_SEC = 30 * 24 * 3600;
+const JWT_SECRET = 'test-secret-that-is-at-least-32-bytes-long!!';
 
 interface BuildOptions {
   rateLimit?: { max: number; windowSec: number };
@@ -23,7 +24,7 @@ interface BuildOptions {
 const buildApp = ({ rateLimit, now = Date.now }: BuildOptions = {}) => {
   const users = createFakeUserRepository([TEST_USER]);
   const tokenService = createTokenService({
-    secret: 'test-secret-that-is-at-least-32-bytes-long!!',
+    secret: JWT_SECRET,
     accessTtlSec: ACCESS_TTL_SEC,
   });
   const authService = createAuthService({
@@ -106,6 +107,23 @@ describe('auth API', () => {
       expect(Object.keys(res.body.error.details)).toEqual(
         expect.arrayContaining(['email', 'password']),
       );
+    });
+
+    it('returns 400 naming both fields when the request has no body', async () => {
+      const res = await request(buildApp()).post('/api/v1/auth/login');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(Object.keys(res.body.error.details).sort()).toEqual(['email', 'password']);
+    });
+
+    it('returns 400 with a body-level detail when the JSON is not an object', async () => {
+      const res = await request(buildApp()).post('/api/v1/auth/login').send([]);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      // The problem is the body itself, not a field, so it is keyed `_` rather than ''.
+      expect(Object.keys(res.body.error.details)).toEqual(['_']);
     });
 
     it('returns 413 in the standard envelope for an oversized body', async () => {
@@ -253,6 +271,21 @@ describe('auth API', () => {
         email: TEST_USER.email,
         createdAt: TEST_USER.createdAt.toISOString(),
       });
+    });
+
+    it('returns 401 for a valid token whose user has since been deleted', async () => {
+      const tokenService = createTokenService({
+        secret: JWT_SECRET,
+        accessTtlSec: ACCESS_TTL_SEC,
+      });
+      const token = await tokenService.issueAccessToken('00000000-0000-4000-8000-000000000000');
+
+      const res = await request(buildApp())
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'UNAUTHORIZED' } });
     });
 
     it.each([

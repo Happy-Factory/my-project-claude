@@ -1,5 +1,6 @@
 import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
+import type { SessionData } from '../../api/contract';
 import { AppError } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
@@ -44,9 +45,12 @@ export const createAuthRouter = ({
       ...COOKIE_BASE,
       maxAge: refreshTtlSec * 1000,
     });
-    res
-      .status(200)
-      .json(ok({ accessToken: session.accessToken, tokenType: 'Bearer', expiresIn: accessTtlSec }));
+    const data: SessionData = {
+      accessToken: session.accessToken,
+      tokenType: 'Bearer',
+      expiresIn: accessTtlSec,
+    };
+    res.status(200).json(ok(data));
   };
 
   const clearCookie = (res: Response) => res.clearCookie(REFRESH_COOKIE, COOKIE_BASE);

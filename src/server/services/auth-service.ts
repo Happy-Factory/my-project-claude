@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { ERROR_CODES } from '../../api/contract';
 import { AppError, unauthorized } from '../http/errors';
 import { logWarn } from '../http/log';
-import type { RefreshTokenRepository, UserRepository } from '../repositories/types';
+import type {
+  NewRefreshToken,
+  RefreshTokenRepository,
+  UserRepository,
+} from '../repositories/types';
 import type { TokenService } from './token-service';
 
 /**
@@ -40,15 +45,19 @@ export interface AuthService {
 
 const invalidCredentials = () =>
   // One message for both cases, so the response doesn't reveal which emails are registered.
-  unauthorized('INVALID_CREDENTIALS', 'Email or password is incorrect');
+  unauthorized(ERROR_CODES.INVALID_CREDENTIALS, 'Email or password is incorrect');
 const invalidRefreshToken = () =>
-  unauthorized('INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired');
+  unauthorized(ERROR_CODES.INVALID_REFRESH_TOKEN, 'Refresh token is invalid or expired');
 // 409, not 401: the session is fine, and the client should retry with the cookie it now holds.
-export const REFRESH_RACE = 'REFRESH_RACE';
 const refreshRace = () =>
-  new AppError(409, REFRESH_RACE, 'Refresh token was just rotated by another request');
+  new AppError(409, ERROR_CODES.REFRESH_RACE, 'Refresh token was just rotated by another request');
 
 const DEFAULT_REUSE_GRACE_SEC = 10;
+
+/** The plaintext goes to the client once; only `row` (with the hash) is ever stored. */
+interface IssuedRefreshToken extends Omit<Session, 'accessToken'> {
+  row: NewRefreshToken;
+}
 
 export const createAuthService = ({
   users,
@@ -59,10 +68,10 @@ export const createAuthService = ({
   now = Date.now,
   verifyPassword = (plain, hash) => bcrypt.compare(plain, hash),
 }: AuthServiceDeps): AuthService => {
-  const newRefreshToken = (userId: string, familyId: string) => {
+  const newRefreshToken = (userId: string, familyId: string): IssuedRefreshToken => {
     const refreshToken = tokenService.generateRefreshToken();
     const refreshExpiresAt = new Date(now() + refreshTtlSec * 1000);
-    const row = {
+    const row: NewRefreshToken = {
       userId,
       familyId,
       tokenHash: tokenService.hashRefreshToken(refreshToken),
@@ -73,7 +82,7 @@ export const createAuthService = ({
 
   const toSession = async (
     userId: string,
-    { refreshToken, refreshExpiresAt }: { refreshToken: string; refreshExpiresAt: Date },
+    { refreshToken, refreshExpiresAt }: Omit<Session, 'accessToken'>,
   ): Promise<Session> => ({
     accessToken: await tokenService.issueAccessToken(userId),
     refreshToken,
