@@ -1,9 +1,10 @@
 import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
+import { ERROR_CODES, type SessionData } from '../../api/contract';
 import { AppError } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
-import { REFRESH_RACE, type AuthService, type Session } from '../services/auth-service';
+import type { AuthService, Session } from '../services/auth-service';
 
 export const REFRESH_COOKIE = 'refresh_token';
 
@@ -44,9 +45,12 @@ export const createAuthRouter = ({
       ...COOKIE_BASE,
       maxAge: refreshTtlSec * 1000,
     });
-    res
-      .status(200)
-      .json(ok({ accessToken: session.accessToken, tokenType: 'Bearer', expiresIn: accessTtlSec }));
+    const data: SessionData = {
+      accessToken: session.accessToken,
+      tokenType: 'Bearer',
+      expiresIn: accessTtlSec,
+    };
+    res.status(200).json(ok(data));
   };
 
   const clearCookie = (res: Response) => res.clearCookie(REFRESH_COOKIE, COOKIE_BASE);
@@ -67,7 +71,7 @@ export const createAuthRouter = ({
     } catch (error) {
       // A dead cookie would make the client retry forever; drop it before reporting the error.
       // Not on a race: the browser already holds the sibling tab's fresh cookie under this name.
-      const isRace = error instanceof AppError && error.code === REFRESH_RACE;
+      const isRace = error instanceof AppError && error.code === ERROR_CODES.REFRESH_RACE;
       if (!isRace) clearCookie(res);
       throw error;
     }

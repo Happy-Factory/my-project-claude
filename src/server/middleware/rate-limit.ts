@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from 'express';
+import { ERROR_CODES } from '../../api/contract';
 import { AppError } from '../http/errors';
 
 export interface RateLimiterOptions {
@@ -53,7 +54,7 @@ export const createRateLimiter = ({
     if (bucket.count > max) {
       // Rounded up: a client that waits exactly this long must not be rejected again.
       res.set('Retry-After', String(Math.ceil((bucket.resetAt - at) / 1000)));
-      throw new AppError(429, 'RATE_LIMITED', 'Too many requests, try again later');
+      throw new AppError(429, ERROR_CODES.RATE_LIMITED, 'Too many requests, try again later');
     }
     next();
   };

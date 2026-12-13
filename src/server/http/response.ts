@@ -1,26 +1,33 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import { AppError, type FieldErrors } from './errors';
+import {
+  ERROR_CODES,
+  type ErrorBody,
+  type ErrorCode,
+  type FieldErrors,
+  type SuccessBody,
+} from '../../api/contract';
+import { AppError } from './errors';
 import { logError } from './log';
 
 const API_VERSION = '1.0';
 
-export function ok<T>(data: T) {
+export function ok<T>(data: T): SuccessBody<T> {
   return {
-    success: true as const,
+    success: true,
     data,
     timestamp: new Date().toISOString(),
     version: API_VERSION,
   };
 }
 
-export const fail = (code: string, message: string, details?: FieldErrors) => ({
-  success: false as const,
+export const fail = (code: ErrorCode, message: string, details?: FieldErrors): ErrorBody => ({
+  success: false,
   error: { code, message, ...(details ? { details } : {}) },
   timestamp: new Date().toISOString(),
 });
 
 export const notFoundHandler: RequestHandler = (req, res) => {
-  res.status(404).json(fail('NOT_FOUND', `No route for ${req.method} ${req.path}`));
+  res.status(404).json(fail(ERROR_CODES.NOT_FOUND, `No route for ${req.method} ${req.path}`));
 };
 
 interface BodyParserError {
@@ -45,11 +52,17 @@ const isBodyParserError = (error: unknown): error is BodyParserError => {
   );
 };
 
-const BODY_ERRORS: Record<string, { code: string; message: string }> = {
-  'entity.parse.failed': { code: 'INVALID_JSON', message: 'Request body is not valid JSON' },
-  'entity.too.large': { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+const BODY_ERRORS: Record<string, { code: ErrorCode; message: string }> = {
+  'entity.parse.failed': {
+    code: ERROR_CODES.INVALID_JSON,
+    message: 'Request body is not valid JSON',
+  },
+  'entity.too.large': { code: ERROR_CODES.PAYLOAD_TOO_LARGE, message: 'Request body is too large' },
 };
-const UNSUPPORTED_BODY = { code: 'UNSUPPORTED_BODY', message: 'Request body could not be read' };
+const UNSUPPORTED_BODY = {
+  code: ERROR_CODES.UNSUPPORTED_BODY,
+  message: 'Request body could not be read',
+};
 
 // Express recognizes error handlers by arity, so the unused `next` must stay.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -64,5 +77,5 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
     return;
   }
   logError('errorHandler', `unhandled error on ${req.method} ${req.path}`, error);
-  res.status(500).json(fail('INTERNAL_ERROR', 'Something went wrong'));
+  res.status(500).json(fail(ERROR_CODES.INTERNAL_ERROR, 'Something went wrong'));
 };

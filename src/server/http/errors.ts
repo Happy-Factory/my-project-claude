@@ -1,4 +1,6 @@
-export type FieldErrors = Record<string, string[]>;
+import type { ErrorCode, FieldErrors } from '../../api/contract';
+
+export type { FieldErrors };
 
 /**
  * Errors meant to reach the client. Anything else is treated as a bug and becomes a 500, so
@@ -7,7 +9,7 @@ export type FieldErrors = Record<string, string[]>;
 export class AppError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string,
+    readonly code: ErrorCode,
     message: string,
     readonly details?: FieldErrors,
   ) {
@@ -16,5 +18,5 @@ export class AppError extends Error {
   }
 }
 
-export const unauthorized = (code: string, message: string): AppError =>
+export const unauthorized = (code: ErrorCode, message: string): AppError =>
   new AppError(401, code, message);

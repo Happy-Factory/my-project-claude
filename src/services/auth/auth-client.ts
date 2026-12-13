@@ -1,3 +1,9 @@
+import {
+  ERROR_CODES,
+  type ErrorBody,
+  type SessionData,
+  type SuccessBody,
+} from '../../api/contract';
 import type { TokenStore } from './token-store';
 
 /** The subset of fetch we use, so tests can inject a stub without a global fetch. */
@@ -30,9 +36,19 @@ export interface AuthClientOptions {
 const RACE_RETRIES = 2;
 const RACE_RETRY_DELAY_MS = 300;
 
+/** Codes the client raises itself, for failures where the server sent no usable error. */
+export const CLIENT_ERROR_CODES = {
+  UNKNOWN_ERROR: 'UNKNOWN_ERROR',
+  MALFORMED_RESPONSE: 'MALFORMED_RESPONSE',
+} as const;
+
 export class AuthRequestError extends Error {
   constructor(
     readonly status: number,
+    /**
+     * One of ERROR_CODES or CLIENT_ERROR_CODES. Typed as string because a newer server may send
+     * a code this client doesn't know yet, and it is passed through rather than dropped.
+     */
     readonly code: string,
     message: string,
   ) {
@@ -45,26 +61,28 @@ const warn = (fn: string, reason: string): void => {
   console.warn(`[DEBUG] ${new Date().toISOString()} authClient.${fn}: ${reason}`);
 };
 
-const readJson = async (res: FetchResponse): Promise<unknown> => {
+/** The contract's shape with every field unverified: the body came over the network. */
+type Unverified<T> = { [K in keyof T]?: T[K] extends object ? Unverified<T[K]> : unknown };
+type UnverifiedBody = Unverified<SuccessBody<SessionData>> & Unverified<ErrorBody>;
+
+const readJson = async (res: FetchResponse): Promise<UnverifiedBody | undefined> => {
   try {
-    return await res.json();
+    // Only the declared type changes here; every field is still checked before it is used.
+    return (await res.json()) as UnverifiedBody | undefined;
   } catch {
     // Proxies and gateways answer 502/504 with HTML; that is not worth a second error.
     return undefined;
   }
 };
 
-const errorCodeOf = (body: unknown): unknown =>
-  (body as { error?: { code?: unknown } } | undefined)?.error?.code;
-
-const extractAccessToken = (body: unknown): string | null => {
-  const token = (body as { data?: { accessToken?: unknown } } | undefined)?.data?.accessToken;
+const extractAccessToken = (body: UnverifiedBody | undefined): string | null => {
+  const token = body?.data?.accessToken;
   return typeof token === 'string' && token !== '' ? token : null;
 };
 
-const toError = (res: FetchResponse, body: unknown): AuthRequestError => {
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
-  const code = typeof error?.code === 'string' ? error.code : 'UNKNOWN_ERROR';
+const toError = (res: FetchResponse, body: UnverifiedBody | undefined): AuthRequestError => {
+  const error = body?.error;
+  const code = typeof error?.code === 'string' ? error.code : CLIENT_ERROR_CODES.UNKNOWN_ERROR;
   const message = typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`;
   return new AuthRequestError(res.status, code, message);
 };
@@ -93,7 +111,11 @@ export const createAuthClient = ({
 
     const token = extractAccessToken(body);
     if (token === null) {
-      throw new AuthRequestError(res.status, 'MALFORMED_RESPONSE', 'Login response had no token');
+      throw new AuthRequestError(
+        res.status,
+        CLIENT_ERROR_CODES.MALFORMED_RESPONSE,
+        'Login response had no token',
+      );
     }
     tokenStore.save(token);
     return token;
@@ -110,7 +132,7 @@ export const createAuthClient = ({
     }
 
     const body = await readJson(res);
-    if (res.status === 409 && errorCodeOf(body) === 'REFRESH_RACE') {
+    if (res.status === 409 && body?.error?.code === ERROR_CODES.REFRESH_RACE) {
       if (attempt >= RACE_RETRIES) {
         // Still a race, not a rejected session: keep the token rather than signing the user out.
         warn('refresh', `gave up after ${attempt + 1} attempts racing another tab`);

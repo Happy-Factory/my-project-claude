@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
+import { ERROR_CODES } from '../../api/contract';
 import { AppError, unauthorized } from '../http/errors';
 import { logWarn } from '../http/log';
 
@@ -52,7 +53,7 @@ export const createTokenService = ({
         currentDate: new Date(now()),
       });
       if (typeof payload.sub !== 'string' || payload.sub === '') {
-        throw unauthorized('INVALID_TOKEN', 'Access token is invalid or expired');
+        throw unauthorized(ERROR_CODES.INVALID_TOKEN, 'Access token is invalid or expired');
       }
       return { userId: payload.sub };
     } catch (error) {
@@ -60,7 +61,7 @@ export const createTokenService = ({
       // Only jose's error code: the token is a credential and must not reach the logs.
       const reason = (error as { code?: string }).code ?? (error as Error).name;
       logWarn('verifyAccessToken', `rejected access token (${reason})`);
-      throw unauthorized('INVALID_TOKEN', 'Access token is invalid or expired');
+      throw unauthorized(ERROR_CODES.INVALID_TOKEN, 'Access token is invalid or expired');
     }
   };
 
