@@ -106,6 +106,28 @@ describe('auth API', () => {
       );
     });
 
+    it('returns 413 in the standard envelope for an oversized body', async () => {
+      const res = await request(buildApp())
+        .post('/api/v1/auth/login')
+        .send({ email: TEST_USER.email, password: 'x'.repeat(20_000) });
+
+      expect(res.status).toBe(413);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'PAYLOAD_TOO_LARGE' } });
+      // A client mistake, not a server bug: it must not be logged as an unhandled error.
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('returns 415 for an unsupported body encoding', async () => {
+      const res = await request(buildApp())
+        .post('/api/v1/auth/login')
+        .set('Content-Type', 'application/json')
+        .set('Content-Encoding', 'br-unknown')
+        .send('{}');
+
+      expect(res.status).toBe(415);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'UNSUPPORTED_BODY' } });
+    });
+
     it('returns 400 for malformed JSON', async () => {
       const res = await request(buildApp())
         .post('/api/v1/auth/login')

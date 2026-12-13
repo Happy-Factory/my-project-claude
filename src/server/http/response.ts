@@ -23,11 +23,33 @@ export const notFoundHandler: RequestHandler = (req, res) => {
   res.status(404).json(fail('NOT_FOUND', `No route for ${req.method} ${req.path}`));
 };
 
-/** Shape of the error body-parser raises for unparsable JSON. */
-const isJsonParseError = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  (error as { type?: unknown }).type === 'entity.parse.failed';
+interface BodyParserError {
+  type: string;
+  status: number;
+}
+
+/**
+ * body-parser marks errors caused by the request itself with `expose`; those are the client's
+ * fault (bad JSON, too large, unknown encoding) and must not be reported as a 500.
+ */
+const isBodyParserError = (error: unknown): error is BodyParserError => {
+  const candidate = error as { type?: unknown; status?: unknown; expose?: unknown } | null;
+  return (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    candidate.expose === true &&
+    typeof candidate.type === 'string' &&
+    typeof candidate.status === 'number' &&
+    candidate.status >= 400 &&
+    candidate.status < 500
+  );
+};
+
+const BODY_ERRORS: Record<string, { code: string; message: string }> = {
+  'entity.parse.failed': { code: 'INVALID_JSON', message: 'Request body is not valid JSON' },
+  'entity.too.large': { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+};
+const UNSUPPORTED_BODY = { code: 'UNSUPPORTED_BODY', message: 'Request body could not be read' };
 
 // Express recognizes error handlers by arity, so the unused `next` must stay.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -36,8 +58,9 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
     res.status(error.status).json(fail(error.code, error.message, error.details));
     return;
   }
-  if (isJsonParseError(error)) {
-    res.status(400).json(fail('INVALID_JSON', 'Request body is not valid JSON'));
+  if (isBodyParserError(error)) {
+    const { code, message } = BODY_ERRORS[error.type] ?? UNSUPPORTED_BODY;
+    res.status(error.status).json(fail(code, message));
     return;
   }
   logError('errorHandler', `unhandled error on ${req.method} ${req.path}`, error);
