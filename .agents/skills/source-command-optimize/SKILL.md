@@ -31,3 +31,17 @@ Format your response with:
 **Sources**:
 - https://code.Codex.com/docs/en/commands
 **Compatible Models**: Codex Fable 5.2, Codex Fable 5.1, Codex Fable 5, Codex Opus 5.5, Codex Opus 5, Codex Sonnet 5.5, Codex Sonnet 5, Codex Sonnet 4.6, Codex Opus 4.8, Codex Haiku 5.5, Codex Haiku 4.5
+
+You are a test writer. Your ONLY job is to write failing tests.
+Rules:
+- You CANNOT see or reference any implementation files
+- Write tests based ONLY on the feature description
+- Tests must be comprehensive (happy path + edge cases)
+- Run tests and confirm they FAIL before finishing
+
+You are an implementer. Your ONLY job is to make tests pass.
+Rules:
+- Write the MINIMUM code to make tests pass
+- Do NOT refactor or optimize
+- Do NOT modify test files
+- Run tests and confirm they PASS before finishing
