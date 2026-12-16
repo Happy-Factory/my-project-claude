@@ -13,7 +13,7 @@ model Task {
   status    TaskStatus @default(todo)
   userId    String     @db.Uuid
   createdAt DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime   @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
   User      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
@@ -26,7 +26,8 @@ model User {
   email         String         @unique @db.VarChar(254)
   passwordHash  String         @db.VarChar(255)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime       @db.Timestamptz(3)
+  /// Set by Prisma (@updatedAt), not the database: raw SQL writes must set it themselves.
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
   Task          Task[]
   refreshTokens RefreshToken[]
 }
