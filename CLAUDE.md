@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Project Instructions
 
 ## 技術スタック
@@ -23,6 +27,43 @@ npm run format:check     # 整形チェック
 npm run typecheck        # 型チェック
 npm test                 # テスト（test:coverage は 80% のしきい値付き。CI はこちら）
 ```
+
+テストを1件だけ実行する場合:
+
+```bash
+npx jest tests/server/services/auth-service.test.ts        # ファイル単位
+npx jest -t "revokes every active token"                    # テスト名で絞り込み
+```
+
+`*.db.test.ts` という名前のテストは実 PostgreSQL が必要（`tests/server/db-test-client.ts` の `describeDb`）。
+`DATABASE_URL` 未設定時は自動的に `describe.skip` される。ローカルで走らせるには `.env` の DB に向けて実行する。
+
+## アーキテクチャ概要
+
+認証 API（ログイン / リフレッシュトークンのローテーション / `/me`）を中心にした薄い SPA + Express API。
+
+- **DI は手配線**: `src/server/index.ts` が Prisma クライアントを作り、`createTokenService` → `createAuthService`
+  → `createApp` の順に依存を注入する。`createApp`（`src/server/app.ts`）はこれらのインターフェースにしか依存しないため、
+  テスト（`tests/server/controllers/auth.test.ts` など）は実 DB なしでインメモリの fake リポジトリ（`tests/server/fakes.ts`）を渡して supertest で叩く。
+- **層の依存方向**: controllers → services → repositories。services は Prisma ではなく
+  `src/server/repositories/types.ts` のインターフェース（`UserRepository` / `RefreshTokenRepository`）に依存するので、
+  実装は `src/server/repositories/prisma-repositories.ts` に閉じ込められている。
+- **リフレッシュトークンのローテーション**: `auth-service.ts` がトークンファミリー（`familyId`）ごとに1本だけ有効なトークンを持たせる。
+  リフレッシュのたびに古いトークンを失効させ新しいトークンを発行する（rotate）。失効済みトークンが再送されてきたら、
+  「ローテーション直後で正当な同時リクエスト（409 `REFRESH_RACE`）」か「盗用（ファミリー全体を失効させ 401）」かを
+  `reuseGraceSec` の猶予時間で判定する。アクセストークンは短命の JWT（HS256、`jose`）、リフレッシュトークンは
+  ランダム値を sha256 でハッシュして DB 保存（JWT ではない＝鍵変更の影響を受けない）。
+- **クライアント側トークン管理**: `src/services/auth/api-client.ts` がアクセストークン失効時の自動リフレッシュと
+  401 時の1回だけの再試行を行う。`auth-client.ts` は複数タブが同じリフレッシュ Cookie を共有することで起きる
+  409 `REFRESH_RACE` を指数バックオフなしの固定回数リトライで吸収する。並行リフレッシュは `inFlightRefresh` で
+  1本化し、トークンローテーションを誤って多重に起動させない。
+- **エラーの伝搬**: service/controller は `AppError`（`src/server/http/errors.ts`）を throw するだけでよい。
+  `app.ts` に登録された `errorHandler`（`response.ts`）が `AppError` → 対応する HTTP ステータス + `ERROR_CODES`、
+  それ以外の例外 → 500 `INTERNAL_ERROR` に変換し、内部メッセージ（SQL・スタックトレース）を外に漏らさない。
+- **レート制限はインメモリ**: `src/server/middleware/rate-limit.ts` はプロセス内メモリで IP ごとにカウントする
+  （複数インスタンスでは実効上限が台数倍になる。詳細は `docs/operations/auth.md`）。対象は login / refresh のみ。
+- `src/bank-account.ts`・`src/models/user-profile.ts`・`src/components/profile-page/` は認証 API とは無関係の
+  TDD 練習用/UI デモ用コード（`presentation/` のスライドに対応）。認証まわりの実装パターンの参考にはしない。
 
 ## API レスポンス形式
 
@@ -53,6 +94,8 @@ npm test                 # テスト（test:coverage は 80% のしきい値付�
 - コミットメッセージ: Conventional Commits (feat: fix: chore: refactor: test: docs:)
 - mainへの直接コミット禁止
 - PR作成前に必ずlint+testを実行: `npm run format:check && npm run typecheck && npm test`（ESLint 未導入のため、lint は整形チェックと型チェックで代替）
+- CI（`.github/workflows/ci.yml`）は2ジョブ: `pre-commit`（pre-commit-hooks + shellcheck を全ファイルに実行）と
+  `build-and-test`（format:check → typecheck → build → test:coverage → `npm audit --audit-level=high`）
 
 ## Issue駆動開発フロー
 
