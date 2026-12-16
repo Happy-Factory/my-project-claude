@@ -12,16 +12,21 @@ const AT = new Date('2026-12-13T00:00:00Z');
 
 describe('Prisma repositories', () => {
   describe('user repository', () => {
-    it('selects only the fields auth needs', async () => {
+    it('selects the password hash for login (findByEmail) only', async () => {
       const findUnique = jest.fn().mockResolvedValue(null);
       const repo = createPrismaUserRepository({ user: { findUnique } } as unknown as UserDb);
 
       await repo.findByEmail('a@example.com');
       await repo.findById('id-1');
 
-      const select = { id: true, email: true, passwordHash: true, createdAt: true };
-      expect(findUnique).toHaveBeenNthCalledWith(1, { where: { email: 'a@example.com' }, select });
-      expect(findUnique).toHaveBeenNthCalledWith(2, { where: { id: 'id-1' }, select });
+      expect(findUnique).toHaveBeenNthCalledWith(1, {
+        where: { email: 'a@example.com' },
+        select: { id: true, email: true, passwordHash: true, createdAt: true },
+      });
+      expect(findUnique).toHaveBeenNthCalledWith(2, {
+        where: { id: 'id-1' },
+        select: { id: true, email: true, createdAt: true },
+      });
     });
   });
 

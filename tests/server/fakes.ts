@@ -12,7 +12,11 @@ export const hashPassword = (password: string): string => bcrypt.hashSync(passwo
 
 export const createFakeUserRepository = (users: UserRecord[] = []): UserRepository => ({
   findByEmail: async (email) => users.find((user) => user.email === email) ?? null,
-  findById: async (id) => users.find((user) => user.id === id) ?? null,
+  // Like the Prisma repository, never hands out the password hash outside login.
+  findById: async (id) => {
+    const user = users.find((candidate) => candidate.id === id);
+    return user ? { id: user.id, email: user.email, createdAt: user.createdAt } : null;
+  },
 });
 
 export interface FakeRefreshTokenRepository extends RefreshTokenRepository {

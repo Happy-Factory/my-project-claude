@@ -1,15 +1,20 @@
 // Services depend on these interfaces, not on Prisma, so they can be tested with in-memory fakes.
 
-export interface UserRecord {
+/** A user without credentials: what every lookup except login returns. */
+export interface PublicUserRecord {
   id: string;
   email: string;
-  passwordHash: string;
   createdAt: Date;
 }
 
+export interface UserRecord extends PublicUserRecord {
+  passwordHash: string;
+}
+
 export interface UserRepository {
+  /** For login only: the one lookup that needs the password hash. */
   findByEmail: (email: string) => Promise<UserRecord | null>;
-  findById: (id: string) => Promise<UserRecord | null>;
+  findById: (id: string) => Promise<PublicUserRecord | null>;
 }
 
 export interface RefreshTokenRecord {
