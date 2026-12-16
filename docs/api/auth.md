@@ -38,7 +38,6 @@ WHY:
 
 ### シーケンス
 
-```
 Browser                                   API server                      DB
   |                                            |                           |
   |-- POST /api/v1/auth/login {email,pw} ----->|-- find user, bcrypt ----->|
@@ -55,7 +54,6 @@ Browser                                   API server                      DB
   |                                            |                           |
   |-- POST /api/v1/auth/logout  Cookie RT2 --->|-- revoke RT2 ------------>|
   |<-- 204 + Set-Cookie (Expires=1970, clear) -|                           |
-```
 
 ## 共通レスポンス形式
 
