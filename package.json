@@ -53,5 +53,8 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
+  },
+  "overrides": {
+    "effect": "3.22.6"
   }
 }
