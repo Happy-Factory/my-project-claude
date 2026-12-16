@@ -4,12 +4,13 @@ import type { RefreshTokenRepository, UserRepository } from './types';
 export type UserDb = Pick<PrismaClient, 'user'>;
 export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
 
-// passwordHash is selected for login only; controllers must not return UserRecord as-is.
-const USER_SELECT = { id: true, email: true, passwordHash: true, createdAt: true } as const;
+const PUBLIC_USER_SELECT = { id: true, email: true, createdAt: true } as const;
+// The password hash leaves the database for login only; controllers must not return it.
+const LOGIN_USER_SELECT = { ...PUBLIC_USER_SELECT, passwordHash: true } as const;
 
 export const createPrismaUserRepository = (db: UserDb): UserRepository => ({
-  findByEmail: (email) => db.user.findUnique({ where: { email }, select: USER_SELECT }),
-  findById: (id) => db.user.findUnique({ where: { id }, select: USER_SELECT }),
+  findByEmail: (email) => db.user.findUnique({ where: { email }, select: LOGIN_USER_SELECT }),
+  findById: (id) => db.user.findUnique({ where: { id }, select: PUBLIC_USER_SELECT }),
 });
 
 export const createPrismaRefreshTokenRepository = (db: RefreshTokenDb): RefreshTokenRepository => ({
