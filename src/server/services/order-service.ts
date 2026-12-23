@@ -5,9 +5,15 @@ import {
   type OrderListData,
   type OrderStatus,
 } from '../../api/contract';
-import { AppError } from '../http/errors';
+import { AppError, unauthorized } from '../http/errors';
 import { validationError } from '../http/validate';
-import type { OrderCursor, OrderRecord, OrderRepository } from '../repositories/types';
+import {
+  OrderOwnerMissingError,
+  type NewOrder,
+  type OrderCursor,
+  type OrderRecord,
+  type OrderRepository,
+} from '../repositories/types';
 
 export interface CreateOrderItemInput {
   productId: string;
@@ -100,6 +106,21 @@ const toOrderData = (order: OrderRecord): OrderData => ({
 
 const notFound = () => new AppError(404, ERROR_CODES.NOT_FOUND, 'Order not found');
 
+/** A valid token for a deleted user is a dead session, as on GET /me: 401, not a 500. */
+const createOnceForLiveUser = async (
+  orders: OrderRepository,
+  input: NewOrder,
+): Promise<OrderRecord> => {
+  try {
+    return (await orders.createOnce(input)).order;
+  } catch (error) {
+    if (error instanceof OrderOwnerMissingError) {
+      throw unauthorized(ERROR_CODES.UNAUTHORIZED, 'User no longer exists');
+    }
+    throw error;
+  }
+};
+
 export const createOrderService = ({
   orders,
   now = () => new Date(),
@@ -112,7 +133,7 @@ export const createOrderService = ({
     const subtotalAmount = items.reduce((sum, item) => sum + item.lineAmount, 0);
     const requestHash = hashRequest(input);
 
-    const { order } = await orders.createOnce({
+    const order = await createOnceForLiveUser(orders, {
       userId,
       idempotencyKey,
       requestHash,

@@ -3,7 +3,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { createPrismaOrderRepository } from '../../../src/server/repositories/prisma-repositories';
-import type { NewOrder } from '../../../src/server/repositories/types';
+import { OrderOwnerMissingError, type NewOrder } from '../../../src/server/repositories/types';
 import { createTestPrisma, describeDb, type PrismaClient } from '../db-test-client';
 
 // What the mocked tests can't prove: the unique index really serializes racing inserts, BIGINT
@@ -75,6 +75,14 @@ describeDb('Prisma order repository (Postgres)', () => {
 
     expect(results.filter((result) => result.created)).toHaveLength(1);
     expect(results[0].order.id).toBe(results[1].order.id);
+  });
+
+  it('throws OrderOwnerMissingError for a user that does not exist', async () => {
+    const repo = createPrismaOrderRepository(prisma);
+
+    await expect(repo.createOnce(newOrder({ userId: randomUUID() }))).rejects.toBeInstanceOf(
+      OrderOwnerMissingError,
+    );
   });
 
   it('pages through orders sharing one orderedAt without gaps or repeats', async () => {

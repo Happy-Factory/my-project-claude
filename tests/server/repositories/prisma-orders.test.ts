@@ -5,7 +5,7 @@ import {
   createPrismaOrderRepository,
   type OrderDb,
 } from '../../../src/server/repositories/prisma-repositories';
-import type { NewOrder } from '../../../src/server/repositories/types';
+import { OrderOwnerMissingError, type NewOrder } from '../../../src/server/repositories/types';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-12-20T00:00:00.000Z');
@@ -123,6 +123,13 @@ describe('Prisma order repository', () => {
       const result = await repo.createOnce(NEW_ORDER);
 
       expect(result).toMatchObject({ created: false, order: { id: ROW.id } });
+    });
+
+    it('throws OrderOwnerMissingError when the user row is gone (foreign key violation)', async () => {
+      const { order, repo } = build();
+      order.create.mockRejectedValue(Object.assign(new Error('Foreign key'), { code: 'P2003' }));
+
+      await expect(repo.createOnce(NEW_ORDER)).rejects.toBeInstanceOf(OrderOwnerMissingError);
     });
 
     it('rethrows errors other than a unique violation', async () => {

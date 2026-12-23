@@ -98,6 +98,29 @@ describe('order service', () => {
       expect(orders.rows).toHaveLength(1);
     });
 
+    it('returns 401 UNAUTHORIZED when the user was deleted after the token was issued', async () => {
+      // Like GET /me: a valid token for a user who no longer exists is a dead session.
+      const orders = createFakeOrderRepository([OTHER]);
+      const service = createOrderService({ orders, now: () => T0 });
+
+      await expect(service.create(USER, 'key-1', INPUT)).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHORIZED',
+      });
+      expect(orders.rows).toHaveLength(0);
+    });
+
+    it('passes other repository failures through instead of turning them into a 401', async () => {
+      const failure = new Error('connection lost');
+      const orders = {
+        ...createFakeOrderRepository(),
+        createOnce: jest.fn().mockRejectedValue(failure),
+      };
+      const service = createOrderService({ orders, now: () => T0 });
+
+      await expect(service.create(USER, 'key-1', INPUT)).rejects.toBe(failure);
+    });
+
     it('scopes idempotency keys to the user', async () => {
       const { service } = build();
 

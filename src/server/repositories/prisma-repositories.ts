@@ -1,10 +1,11 @@
 import type { Prisma, PrismaClient } from '../generated/prisma/client';
-import type {
-  OrderListQuery,
-  OrderRecord,
-  OrderRepository,
-  RefreshTokenRepository,
-  UserRepository,
+import {
+  OrderOwnerMissingError,
+  type OrderListQuery,
+  type OrderRecord,
+  type OrderRepository,
+  type RefreshTokenRepository,
+  type UserRepository,
 } from './types';
 
 export type UserDb = Pick<PrismaClient, 'user'>;
@@ -76,8 +77,13 @@ const toOrderRecord = ({
   })),
 });
 
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+const prismaCodeOf = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+
+const UNIQUE_VIOLATION = 'P2002';
+// The only foreign key an order insert can break is Order.userId (its items reference the order
+// created in the same statement), so this always means the user row is gone.
+const FOREIGN_KEY_VIOLATION = 'P2003';
 
 const listWhere = ({
   userId,
@@ -127,8 +133,10 @@ export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
         });
         return { order: toOrderRecord(row), created: true };
       } catch (error) {
+        const code = prismaCodeOf(error);
+        if (code === FOREIGN_KEY_VIOLATION) throw new OrderOwnerMissingError();
         // Two requests with the same key raced past the lookup: the unique index let one win.
-        if (!isUniqueViolation(error)) throw error;
+        if (code !== UNIQUE_VIOLATION) throw error;
         const winner = await findByKey(order.userId, order.idempotencyKey);
         if (!winner) throw error;
         return { order: winner, created: false };

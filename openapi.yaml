@@ -295,7 +295,9 @@ components:
                       - must be greater than or equal to 1
                 timestamp: '2026-12-23T00:00:00.000Z'
     Unauthorized:
-      description: アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）
+      description: |
+        アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。
+        注文の登録では、トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
       content:
         application/json:
           schema:

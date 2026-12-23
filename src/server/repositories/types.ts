@@ -96,10 +96,19 @@ export interface OrderListQuery {
   to?: Date;
 }
 
+/** The order's user no longer exists (deleted while their access token was still valid). */
+export class OrderOwnerMissingError extends Error {
+  constructor() {
+    super('The order owner does not exist');
+    this.name = 'OrderOwnerMissingError';
+  }
+}
+
 export interface OrderRepository {
   /**
    * Creates the order, or returns the one already stored under (userId, idempotencyKey) with
-   * `created: false`, also when a concurrent request inserted it first.
+   * `created: false`, also when a concurrent request inserted it first. Throws
+   * OrderOwnerMissingError if `userId` has no user row.
    */
   createOnce: (input: NewOrder) => Promise<{ order: OrderRecord; created: boolean }>;
   findById: (id: string) => Promise<OrderRecord | null>;

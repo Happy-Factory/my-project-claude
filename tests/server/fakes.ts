@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import type {
-  OrderRecord,
-  OrderRepository,
-  RefreshTokenRecord,
-  RefreshTokenRepository,
-  UserRecord,
-  UserRepository,
+import {
+  OrderOwnerMissingError,
+  type OrderRecord,
+  type OrderRepository,
+  type RefreshTokenRecord,
+  type RefreshTokenRepository,
+  type UserRecord,
+  type UserRepository,
 } from '../../src/server/repositories/types';
 
 /** Cost 4 keeps tests fast; production hashes use cost 12. */
@@ -84,11 +85,16 @@ const copyOrder = (row: OrderRecord): OrderRecord => ({
 const newestFirst = (a: OrderRecord, b: OrderRecord): number =>
   b.orderedAt.getTime() - a.orderedAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-export const createFakeOrderRepository = (): FakeOrderRepository => {
+/**
+ * `userIds`, when given, plays the User table: creating an order for anyone else fails like the
+ * foreign key does in Postgres. Omitted, every user exists.
+ */
+export const createFakeOrderRepository = (userIds?: string[]): FakeOrderRepository => {
   const rows: OrderRecord[] = [];
   return {
     rows,
     createOnce: async (input) => {
+      if (userIds && !userIds.includes(input.userId)) throw new OrderOwnerMissingError();
       const existing = rows.find(
         (row) => row.userId === input.userId && row.idempotencyKey === input.idempotencyKey,
       );

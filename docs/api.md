@@ -163,7 +163,7 @@ POST /api/v1/users/{userId}/orders
 | --- | --- | --- |
 | 201 | 登録された注文。同じ `Idempotency-Key` での再送時も、最初の結果を同じ形で返す。`Location` ヘッダに作成された注文の URL（`/api/v1/orders/{orderId}`） | [OrderResponse](#orderresponse) |
 | 400 | 入力値が不正、`Idempotency-Key` がない | [ErrorBody](#errorbody)（[詳細](#400-validationerror)） |
-| 401 | 未認証 | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
+| 401 | 未認証、またはユーザーが削除済み | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
 | 404 | 本人以外の `userId` | [ErrorBody](#errorbody)（[詳細](#404-notfound)） |
 | 409 | 同じ `Idempotency-Key` で異なる内容 | [ErrorBody](#errorbody)（[詳細](#409-idempotencyconflict)） |
 | 413 | リクエストボディが大きすぎる | [ErrorBody](#errorbody)（[詳細](#413-payloadtoolarge)） |
@@ -228,7 +228,7 @@ GET /api/v1/orders/{orderId}
 
 ### 401 Unauthorized
 
-アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。
+アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。注文の登録では、トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
 
 ### 404 NotFound
 

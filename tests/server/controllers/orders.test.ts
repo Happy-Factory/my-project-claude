@@ -25,7 +25,7 @@ const BODY = {
 const buildApp = (orderRateLimit?: { max: number; windowSec: number }) => {
   const users = createFakeUserRepository([TEST_USER]);
   const tokenService = createTokenService({ secret: JWT_SECRET, accessTtlSec: 3600 });
-  const orders = createFakeOrderRepository();
+  const orders = createFakeOrderRepository([TEST_USER.id, OTHER_USER_ID]);
   const app = createApp({
     authService: createAuthService({
       users,
@@ -164,6 +164,23 @@ describe('orders API', () => {
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({ success: false, error: { code: 'NOT_FOUND' } });
       expect(orders.rows).toHaveLength(0);
+    });
+
+    it('returns 401 UNAUTHORIZED for a valid token whose user has since been deleted', async () => {
+      const { app, orders, bearer } = buildApp();
+      const deletedUserId = '33333333-3333-4333-8333-333333333333';
+
+      const res = await request(app)
+        .post(`/api/v1/users/${deletedUserId}/orders`)
+        .set('Authorization', await bearer(deletedUserId))
+        .set('Idempotency-Key', 'key-1')
+        .send(BODY);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'UNAUTHORIZED' } });
+      expect(orders.rows).toHaveLength(0);
+      // Not a server bug: nothing may be logged as an unhandled error.
+      expect(console.error).not.toHaveBeenCalled();
     });
 
     it('returns 401 without a token', async () => {
