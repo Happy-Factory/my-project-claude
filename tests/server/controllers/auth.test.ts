@@ -172,6 +172,22 @@ describe('auth API', () => {
       expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(3600);
     });
 
+    it('locks one account after repeated wrong passwords, with Retry-After', async () => {
+      const app = buildApp();
+      const attempt = (email: string, password: string) =>
+        request(app).post('/api/v1/auth/login').send({ email, password });
+      for (let i = 0; i < 5; i += 1) {
+        expect((await attempt(TEST_USER.email, 'wrong')).status).toBe(401);
+      }
+
+      // Differently cased input is the same account (the controller lowercases it).
+      const locked = await attempt(TEST_USER.email.toUpperCase(), TEST_PASSWORD);
+      expect(locked.status).toBe(429);
+      expect(locked.body).toMatchObject({ success: false, error: { code: 'RATE_LIMITED' } });
+      expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
+      expect(Number(locked.headers['retry-after'])).toBeLessThanOrEqual(15 * 60);
+    });
+
     it('counts login and refresh separately', async () => {
       const app = buildApp({ rateLimit: { max: 1, windowSec: 3600 } });
       const cookie = refreshCookieOf(await login(app));

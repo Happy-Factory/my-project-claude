@@ -3,6 +3,7 @@
  */
 import express from 'express';
 import request from 'supertest';
+import { AppError } from '../../../src/server/http/errors';
 import { errorHandler } from '../../../src/server/http/response';
 
 // Real body-parser errors only produce the 4xx shapes (covered in the auth API tests). Errors from
@@ -60,5 +61,21 @@ describe('errorHandler', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_JSON');
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('sets Retry-After when an AppError says how long to wait', async () => {
+    const res = await request(
+      appThrowing(new AppError(429, 'RATE_LIMITED', 'Too many requests', undefined, 120)),
+    ).get('/boom');
+
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBe('120');
+    expect(res.body).toMatchObject({ success: false, error: { code: 'RATE_LIMITED' } });
+  });
+
+  it('sends no Retry-After for an AppError without a wait', async () => {
+    const res = await request(appThrowing(new AppError(401, 'UNAUTHORIZED', 'No'))).get('/boom');
+
+    expect(res.headers['retry-after']).toBeUndefined();
   });
 });

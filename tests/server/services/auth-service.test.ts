@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import { createAuthService } from '../../../src/server/services/auth-service';
+import { createLoginThrottle } from '../../../src/server/services/login-throttle';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeRefreshTokenRepository,
@@ -72,6 +73,95 @@ describe('authService', () => {
         code: 'INVALID_CREDENTIALS',
       });
       expect(refreshTokens.rows).toHaveLength(0);
+    });
+
+    describe('per-account throttling', () => {
+      const MAX_FAILURES = 3;
+      const WINDOW_SEC = 900;
+      const buildThrottled = () => {
+        const tokenService = createTokenService({
+          secret: 'test-secret-that-is-at-least-32-bytes-long!!',
+          accessTtlSec: 3600,
+          now: () => now,
+        });
+        return createAuthService({
+          users: createFakeUserRepository([TEST_USER]),
+          refreshTokens,
+          tokenService,
+          refreshTtlSec: REFRESH_TTL_SEC,
+          now: () => now,
+          verifyPassword,
+          loginThrottle: createLoginThrottle({
+            maxFailures: MAX_FAILURES,
+            windowSec: WINDOW_SEC,
+            now: () => now,
+          }),
+        });
+      };
+      const failLogins = async (
+        auth: ReturnType<typeof buildThrottled>,
+        email: string,
+        times: number,
+      ) => {
+        for (let i = 0; i < times; i += 1) {
+          await expect(auth.login(email, 'wrong')).rejects.toMatchObject({ status: 401 });
+        }
+      };
+
+      it('rejects even the right password with 429 once the account hit the failure limit', async () => {
+        const auth = buildThrottled();
+        await failLogins(auth, TEST_USER.email, MAX_FAILURES);
+        verifyPassword.mockClear();
+
+        await expect(auth.login(TEST_USER.email, TEST_PASSWORD)).rejects.toMatchObject({
+          status: 429,
+          code: 'RATE_LIMITED',
+          retryAfterSec: WINDOW_SEC,
+        });
+        // Checked before bcrypt, so a locked account costs no hashing and tells nothing.
+        expect(verifyPassword).not.toHaveBeenCalled();
+        expect(refreshTokens.rows).toHaveLength(0);
+      });
+
+      it('locks an unknown email the same way, so 429 does not reveal registration', async () => {
+        const auth = buildThrottled();
+        await failLogins(auth, 'nobody@example.com', MAX_FAILURES);
+
+        await expect(auth.login('nobody@example.com', 'wrong')).rejects.toMatchObject({
+          status: 429,
+          code: 'RATE_LIMITED',
+        });
+      });
+
+      it('lets the account in again once the window has passed', async () => {
+        const auth = buildThrottled();
+        await failLogins(auth, TEST_USER.email, MAX_FAILURES);
+        now += WINDOW_SEC * 1000;
+
+        await expect(auth.login(TEST_USER.email, TEST_PASSWORD)).resolves.toHaveProperty(
+          'accessToken',
+        );
+      });
+
+      it('clears the failure count on a successful login', async () => {
+        const auth = buildThrottled();
+        await failLogins(auth, TEST_USER.email, MAX_FAILURES - 1);
+        await auth.login(TEST_USER.email, TEST_PASSWORD);
+        await failLogins(auth, TEST_USER.email, MAX_FAILURES - 1);
+
+        await expect(auth.login(TEST_USER.email, TEST_PASSWORD)).resolves.toHaveProperty(
+          'accessToken',
+        );
+      });
+
+      it('does not lock other accounts', async () => {
+        const auth = buildThrottled();
+        await failLogins(auth, 'nobody@example.com', MAX_FAILURES);
+
+        await expect(auth.login(TEST_USER.email, TEST_PASSWORD)).resolves.toHaveProperty(
+          'accessToken',
+        );
+      });
     });
 
     it('rejects an unknown email with the same error, still running a hash comparison', async () => {
