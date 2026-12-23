@@ -1,8 +1,15 @@
-import type { PrismaClient } from '../generated/prisma/client';
-import type { RefreshTokenRepository, UserRepository } from './types';
+import type { Prisma, PrismaClient } from '../generated/prisma/client';
+import type {
+  OrderListQuery,
+  OrderRecord,
+  OrderRepository,
+  RefreshTokenRepository,
+  UserRepository,
+} from './types';
 
 export type UserDb = Pick<PrismaClient, 'user'>;
 export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
+export type OrderDb = Pick<PrismaClient, 'order'>;
 
 const PUBLIC_USER_SELECT = { id: true, email: true, createdAt: true } as const;
 // The password hash leaves the database for login only; controllers must not return it.
@@ -46,3 +53,99 @@ export const createPrismaRefreshTokenRepository = (db: RefreshTokenDb): RefreshT
     return count > 0;
   },
 });
+
+const ORDER_INCLUDE = { items: { orderBy: { position: 'asc' } } } as const;
+
+type OrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
+
+const toOrderRecord = ({
+  items,
+  subtotalAmount,
+  totalAmount,
+  ...order
+}: OrderRow): OrderRecord => ({
+  ...order,
+  subtotalAmount: Number(subtotalAmount),
+  totalAmount: Number(totalAmount),
+  items: items.map(({ productId, productName, unitPrice, quantity, lineAmount }) => ({
+    productId,
+    productName,
+    unitPrice: Number(unitPrice),
+    quantity,
+    lineAmount: Number(lineAmount),
+  })),
+});
+
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+
+const listWhere = ({
+  userId,
+  cursor,
+  status,
+  from,
+  to,
+}: OrderListQuery): Prisma.OrderWhereInput => ({
+  userId,
+  ...(status ? { status } : {}),
+  ...(from || to
+    ? { orderedAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }
+    : {}),
+  // Keyset paging: strictly after the cursor in (orderedAt DESC, id DESC) order, so rows inserted
+  // meanwhile never shift a page the way OFFSET would.
+  ...(cursor
+    ? {
+        OR: [
+          { orderedAt: { lt: cursor.orderedAt } },
+          { orderedAt: cursor.orderedAt, id: { lt: cursor.id } },
+        ],
+      }
+    : {}),
+});
+
+export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
+  const findByKey = async (userId: string, idempotencyKey: string) => {
+    const row = await db.order.findUnique({
+      where: { userId_idempotencyKey: { userId, idempotencyKey } },
+      include: ORDER_INCLUDE,
+    });
+    return row ? toOrderRecord(row) : null;
+  };
+
+  return {
+    createOnce: async ({ items, ...order }) => {
+      // The common retry path (key already used) answers without provoking a unique violation.
+      const existing = await findByKey(order.userId, order.idempotencyKey);
+      if (existing) return { order: existing, created: false };
+      try {
+        const row = await db.order.create({
+          data: {
+            ...order,
+            items: { create: items.map((item, position) => ({ position, ...item })) },
+          },
+          include: ORDER_INCLUDE,
+        });
+        return { order: toOrderRecord(row), created: true };
+      } catch (error) {
+        // Two requests with the same key raced past the lookup: the unique index let one win.
+        if (!isUniqueViolation(error)) throw error;
+        const winner = await findByKey(order.userId, order.idempotencyKey);
+        if (!winner) throw error;
+        return { order: winner, created: false };
+      }
+    },
+    findById: async (id) => {
+      const row = await db.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
+      return row ? toOrderRecord(row) : null;
+    },
+    listByUser: async (query) => {
+      const rows = await db.order.findMany({
+        where: listWhere(query),
+        orderBy: [{ orderedAt: 'desc' }, { id: 'desc' }],
+        take: query.limit,
+        include: ORDER_INCLUDE,
+      });
+      return rows.map(toOrderRecord);
+    },
+  };
+};

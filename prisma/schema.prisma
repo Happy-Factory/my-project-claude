@@ -30,6 +30,56 @@ model User {
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
   Task          Task[]
   refreshTokens RefreshToken[]
+  orders        Order[]
+}
+
+/// Immutable once placed (no PUT/DELETE); only `status` is meant to change later.
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @db.Uuid
+  status         OrderStatus @default(placed)
+  currency       String      @db.Char(3)
+  /// Amounts are in the currency's smallest unit and computed by the server, never the client.
+  /// BIGINT because 100 items x 999 x a large unit price overflows a 32-bit INTEGER.
+  subtotalAmount BigInt
+  totalAmount    BigInt
+  note           String?     @db.VarChar(500)
+  /// Client-chosen key that makes POST retries safe: unique per user, see @@unique below.
+  idempotencyKey String      @db.VarChar(255)
+  /// sha256 of the normalized request body: the same key with a different body is a 409.
+  requestHash    String      @db.Char(64)
+  orderedAt      DateTime    @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items          OrderItem[]
+
+  @@unique([userId, idempotencyKey])
+  /// Serves the history list and its keyset cursor (orderedAt DESC, id DESC) on any page.
+  @@index([userId, orderedAt(sort: Desc), id(sort: Desc)])
+}
+
+/// Name and price are copied at order time, so later product changes never rewrite history.
+model OrderItem {
+  orderId     String @db.Uuid
+  /// Position in the request, so items come back in the order they were sent.
+  position    Int
+  productId   String @db.VarChar(64)
+  productName String @db.VarChar(200)
+  unitPrice   BigInt
+  quantity    Int
+  lineAmount  BigInt
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, position])
+}
+
+enum OrderStatus {
+  placed
+  paid
+  shipped
+  delivered
+  cancelled
 }
 
 /// Access tokens are stateless JWTs and are never stored; only refresh tokens live here.
