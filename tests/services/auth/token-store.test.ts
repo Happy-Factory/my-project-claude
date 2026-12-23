@@ -1,3 +1,4 @@
+import { format } from 'node:util';
 import { createTokenStore, type TokenStorage } from '../../../src/services/auth/token-store';
 import { createJwt } from './jwt-test-helpers';
 
@@ -155,6 +156,25 @@ describe('createTokenStore', () => {
     store.save(createJwt({ exp: NOW_SEC + 60 }));
 
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('denied'), 'denied');
+  });
+
+  it('例外メッセージ中の書式指定子 (%s など) を解釈せずそのままログに出し、例外も出力する', () => {
+    const error = new Error('quota %s%o');
+    const failing: TokenStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw error;
+      },
+      removeItem: () => {},
+    };
+    const store = createTokenStore({ storage: failing, now: () => NOW_MS });
+
+    store.save(createJwt({ exp: NOW_SEC + 60 }));
+
+    // console runs its arguments through util.format, so check what would actually be printed.
+    const line = format(...(console.warn as jest.Mock).mock.calls[0]);
+    expect(line).toContain('storage failed: quota %s%o');
+    expect(line).toContain('Error: quota %s%o');
   });
 
   it('オプションを省略すると localStorage を使う', () => {
