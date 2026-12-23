@@ -8,6 +8,7 @@ import type {
   RefreshTokenRepository,
   UserRepository,
 } from '../repositories/types';
+import { createLoginThrottle, type LoginThrottle } from './login-throttle';
 import type { TokenService } from './token-service';
 
 /**
@@ -35,6 +36,8 @@ export interface AuthServiceDeps {
   reuseGraceSec?: number;
   now?: () => number;
   verifyPassword?: (plain: string, hash: string) => Promise<boolean>;
+  /** Failed logins per account (email); defaults to 5 per 15 minutes. */
+  loginThrottle?: LoginThrottle;
 }
 
 export interface AuthService {
@@ -52,7 +55,18 @@ const invalidRefreshToken = () =>
 const refreshRace = () =>
   new AppError(409, ERROR_CODES.REFRESH_RACE, 'Refresh token was just rotated by another request');
 
+const loginLocked = (retryAfterSec: number) =>
+  new AppError(
+    429,
+    ERROR_CODES.RATE_LIMITED,
+    'Too many failed logins for this account, try again later',
+    undefined,
+    retryAfterSec,
+  );
+
 const DEFAULT_REUSE_GRACE_SEC = 10;
+// Enough tries for typos, far too few for guessing.
+const DEFAULT_LOGIN_THROTTLE = { maxFailures: 5, windowSec: 15 * 60 };
 
 /** The plaintext goes to the client once; only `row` (with the hash) is ever stored. */
 interface IssuedRefreshToken extends Omit<Session, 'accessToken'> {
@@ -67,6 +81,7 @@ export const createAuthService = ({
   reuseGraceSec = DEFAULT_REUSE_GRACE_SEC,
   now = Date.now,
   verifyPassword = (plain, hash) => bcrypt.compare(plain, hash),
+  loginThrottle = createLoginThrottle({ ...DEFAULT_LOGIN_THROTTLE, now }),
 }: AuthServiceDeps): AuthService => {
   const newRefreshToken = (userId: string, familyId: string): IssuedRefreshToken => {
     const refreshToken = tokenService.generateRefreshToken();
@@ -90,9 +105,18 @@ export const createAuthService = ({
   });
 
   const login = async (email: string, password: string): Promise<Session> => {
+    // Before the lookup and bcrypt: a locked account must cost nothing and reveal nothing, and
+    // unknown emails are locked the same way so a 429 doesn't tell which ones are registered.
+    const waitSec = loginThrottle.retryAfterSec(email);
+    if (waitSec !== null) throw loginLocked(waitSec);
+
     const user = await users.findByEmail(email);
     const matches = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-    if (!user || !matches) throw invalidCredentials();
+    if (!user || !matches) {
+      loginThrottle.recordFailure(email);
+      throw invalidCredentials();
+    }
+    loginThrottle.reset(email);
     const next = newRefreshToken(user.id, randomUUID());
     await refreshTokens.create(next.row);
     return toSession(user.id, next);

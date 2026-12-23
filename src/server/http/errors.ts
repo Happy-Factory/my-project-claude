@@ -12,6 +12,8 @@ export class AppError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly details?: FieldErrors,
+    /** Sent as the Retry-After header (seconds), for 429s raised outside the rate limiter. */
+    readonly retryAfterSec?: number,
   ) {
     super(message);
     this.name = 'AppError';
