@@ -12,9 +12,12 @@ argument-hint: [--git-history|--current]
 
 ## タスク
 1. 引数に応じて適切なコマンドを選択:
-   - `--git-history`: `gitleaks detect --source . --report-format json`
-   - `--current`: `gitleaks detect --no-git --source . --report-format json`
+   - `--git-history`: `gitleaks git . --redact --no-banner --report-format json --report-path -`
+   - `--current`: `gitleaks dir . --redact --no-banner --report-format json --report-path -`
    - 引数なしのデフォルト: `--current` 相当
+   - `--redact` は必ず付ける。検出した値そのもの (`Secret` / `Match`) を会話やログに出さないため。
+     `REDACTED` になっていない値が残っていても、そのまま出力に書き写さない
+   - `detect` / `protect` は v8.19 で非推奨。作業ツリーは `dir`、コミット履歴は `git` を使う
 2. 検出結果から以下を抽出:
    - パターン種別 (AWS Key / GitHub Token / Generic API Key 等)
    - ファイル:行番号
