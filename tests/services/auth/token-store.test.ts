@@ -137,6 +137,7 @@ describe('createTokenStore', () => {
     expect(store.get()).toBeNull();
     expect(() => store.clear()).not.toThrow();
     expect(console.warn).toHaveBeenCalledWith(
+      '%s',
       expect.stringContaining('QuotaExceededError'),
       expect.any(Error),
     );
@@ -155,7 +156,7 @@ describe('createTokenStore', () => {
 
     store.save(createJwt({ exp: NOW_SEC + 60 }));
 
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('denied'), 'denied');
+    expect(console.warn).toHaveBeenCalledWith('%s', expect.stringContaining('denied'), 'denied');
   });
 
   it('例外メッセージ中の書式指定子 (%s など) を解釈せずそのままログに出し、例外も出力する', () => {

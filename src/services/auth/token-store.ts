@@ -27,7 +27,9 @@ const DEFAULT_KEY = 'auth.accessToken';
 
 const warn = (fn: string, error: unknown): void => {
   const reason = error instanceof Error ? error.message : String(error);
+  // Fixed '%s' format: the reason must not be read as format specifiers.
   console.warn(
+    '%s',
     `[DEBUG] ${new Date().toISOString()} tokenStore.${fn}: storage failed: ${reason}`,
     error,
   );

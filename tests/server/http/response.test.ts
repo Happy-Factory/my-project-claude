@@ -50,6 +50,7 @@ describe('errorHandler', () => {
     expect(JSON.stringify(res.body)).not.toContain('secret internal detail');
     // Unlike client mistakes, these are server faults someone must be able to find in the logs.
     expect(console.error).toHaveBeenCalledWith(
+      '%s',
       expect.stringContaining('unhandled error on GET /boom'),
       error,
     );
