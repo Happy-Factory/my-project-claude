@@ -82,6 +82,28 @@ describe('ProfilePage', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it.each(['javascript:alert(document.cookie)', 'data:text/html,<script>alert(1)</script>'])(
+    'Web サイトが http / https 以外のときはリンクにも文字列にも出さない: %s',
+    (websiteUrl) => {
+      renderPage({ websiteUrl });
+
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.queryByText('Web サイト')).not.toBeInTheDocument();
+      expect(screen.queryByText(websiteUrl)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['javascript:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>'])(
+    'アバター画像が http / https 以外のときはイニシャルを表示する: %s',
+    (avatarUrl) => {
+      renderPage({ avatarUrl });
+
+      const avatar = screen.getByRole('img', { name: 'Taro Yamadaのプロフィール画像' });
+      expect(avatar).not.toHaveAttribute('src');
+      expect(avatar).toHaveTextContent('TY');
+    },
+  );
+
   it('未登録の項目は表示しない', () => {
     renderPage({ bio: undefined, email: undefined, location: undefined, websiteUrl: undefined });
 
