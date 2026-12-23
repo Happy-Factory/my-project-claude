@@ -297,7 +297,7 @@ components:
     Unauthorized:
       description: |
         アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。
-        注文の登録では、トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
+        トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
       content:
         application/json:
           schema:

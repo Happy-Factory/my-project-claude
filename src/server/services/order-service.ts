@@ -106,7 +106,11 @@ const toOrderData = (order: OrderRecord): OrderData => ({
 
 const notFound = () => new AppError(404, ERROR_CODES.NOT_FOUND, 'Order not found');
 
-/** A valid token for a deleted user is a dead session, as on GET /me: 401, not a 500. */
+/**
+ * A valid token for a deleted user is a dead session, as on GET /me: 401, not a 500. The
+ * requireExistingUser middleware already catches this; the foreign key covers a user deleted
+ * between that check and this insert.
+ */
 const createOnceForLiveUser = async (
   orders: OrderRepository,
   input: NewOrder,

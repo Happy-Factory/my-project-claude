@@ -14,6 +14,8 @@ import {
 } from '../fakes';
 
 const OTHER_USER_ID = '22222222-2222-4222-8222-222222222222';
+/** Has a valid token but no user row: deleted after the token was issued. */
+const DELETED_USER_ID = '33333333-3333-4333-8333-333333333333';
 const JWT_SECRET = 'test-secret-that-is-at-least-32-bytes-long!!';
 const ORDERS = `/api/v1/users/${TEST_USER.id}/orders`;
 
@@ -23,7 +25,10 @@ const BODY = {
 };
 
 const buildApp = (orderRateLimit?: { max: number; windowSec: number }) => {
-  const users = createFakeUserRepository([TEST_USER]);
+  const users = createFakeUserRepository([
+    TEST_USER,
+    { ...TEST_USER, id: OTHER_USER_ID, email: 'bob@example.com' },
+  ]);
   const tokenService = createTokenService({ secret: JWT_SECRET, accessTtlSec: 3600 });
   const orders = createFakeOrderRepository([TEST_USER.id, OTHER_USER_ID]);
   const app = createApp({
@@ -279,6 +284,38 @@ describe('orders API', () => {
       expect(limited.body.error.code).toBe('RATE_LIMITED');
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
       expect(other.status).toBe(200);
+    });
+  });
+
+  describe('a valid token whose user has since been deleted', () => {
+    it.each([
+      ['GET', `/api/v1/users/${DELETED_USER_ID}/orders`],
+      ['GET', '/api/v1/orders/99999999-9999-4999-8999-999999999999'],
+      ['POST', `/api/v1/users/${DELETED_USER_ID}/orders`],
+    ])('gets 401 UNAUTHORIZED on %s %s, as on GET /me', async (method, path) => {
+      const { app, bearer } = buildApp();
+      const token = await bearer(DELETED_USER_ID);
+      const req =
+        method === 'GET'
+          ? request(app).get(path)
+          : request(app).post(path).set('Idempotency-Key', 'key-1').send(BODY);
+
+      const res = await req.set('Authorization', token);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ success: false, error: { code: 'UNAUTHORIZED' } });
+    });
+
+    it('is rejected before the rate limiter counts the request', async () => {
+      const { app, bearer } = buildApp({ max: 1, windowSec: 3600 });
+      const token = await bearer(DELETED_USER_ID);
+      await request(app).get(`/api/v1/users/${DELETED_USER_ID}/orders`).set('Authorization', token);
+
+      const res = await request(app)
+        .get(`/api/v1/users/${DELETED_USER_ID}/orders`)
+        .set('Authorization', token);
+
+      expect(res.status).toBe(401);
     });
   });
 

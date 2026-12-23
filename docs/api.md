@@ -70,7 +70,7 @@ GET /api/v1/users/{userId}/orders
 | --- | --- | --- |
 | 200 | 注文履歴の一覧 | [SuccessEnvelope](#successenvelope)（`data` は [OrderList](#orderlist)） |
 | 400 | 入力値が不正 | [ErrorBody](#errorbody)（[詳細](#400-validationerror)） |
-| 401 | 未認証 | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
+| 401 | 未認証、またはユーザーが削除済み | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
 | 404 | 本人以外の `userId` | [ErrorBody](#errorbody)（[詳細](#404-notfound)） |
 | 429 | 回数制限超過 | [ErrorBody](#errorbody)（[詳細](#429-ratelimited)） |
 | 500 | サーバー内部エラー | [ErrorBody](#errorbody)（[詳細](#500-internalerror)） |
@@ -197,7 +197,7 @@ GET /api/v1/orders/{orderId}
 | ステータス | 内容 | 本文 |
 | --- | --- | --- |
 | 200 | 注文の詳細 | [OrderResponse](#orderresponse) |
-| 401 | 未認証 | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
+| 401 | 未認証、またはユーザーが削除済み | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
 | 404 | 注文が存在しない、または持ち主ではない | [ErrorBody](#errorbody)（[詳細](#404-notfound)） |
 | 429 | 回数制限超過 | [ErrorBody](#errorbody)（[詳細](#429-ratelimited)） |
 | 500 | サーバー内部エラー | [ErrorBody](#errorbody)（[詳細](#500-internalerror)） |
@@ -228,7 +228,7 @@ GET /api/v1/orders/{orderId}
 
 ### 401 Unauthorized
 
-アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。注文の登録では、トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
+アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
 
 ### 404 NotFound
 

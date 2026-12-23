@@ -6,6 +6,7 @@ import { createOrderRouter } from './controllers/order-controller';
 import { errorHandler, notFoundHandler } from './http/response';
 import { createRateLimiter } from './middleware/rate-limit';
 import { requireAuth, type AuthLocals } from './middleware/require-auth';
+import { requireExistingUser } from './middleware/require-existing-user';
 import type { UserRepository } from './repositories/types';
 import type { AuthService } from './services/auth-service';
 import type { OrderService } from './services/order-service';
@@ -64,6 +65,7 @@ export const createApp = ({
     createOrderRouter({
       orderService,
       authenticate: requireAuth(tokenService),
+      requireUser: requireExistingUser(users),
       // Runs after authenticate, so the bucket is the user, not the (possibly shared) IP.
       limit: createRateLimiter({
         ...orderRateLimit,

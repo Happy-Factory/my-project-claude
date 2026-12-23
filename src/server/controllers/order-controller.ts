@@ -70,23 +70,27 @@ const readIdempotencyKey = (req: Request): string => {
 export interface OrderControllerDeps {
   orderService: OrderService;
   authenticate: RequestHandler;
-  /** Runs after `authenticate`, so it can count per user rather than per IP. */
+  /** Runs after `authenticate`: 401 for a valid token whose user has been deleted. */
+  requireUser: RequestHandler;
+  /** Runs after `requireUser`, so it counts per live user rather than per IP. */
   limit: RequestHandler;
 }
 
 export const createOrderRouter = ({
   orderService,
   authenticate,
+  requireUser,
   limit,
 }: OrderControllerDeps): Router => {
   const router = Router();
+  const guards = [authenticate, requireUser, limit];
 
-  router.get('/users/:userId/orders', authenticate, limit, requireSelf, async (req, res) => {
+  router.get('/users/:userId/orders', ...guards, requireSelf, async (req, res) => {
     const query = parseQuery(listQuerySchema, req.query);
     res.json(ok(await orderService.list(callerOf(res.locals), query)));
   });
 
-  router.post('/users/:userId/orders', authenticate, limit, requireSelf, async (req, res) => {
+  router.post('/users/:userId/orders', ...guards, requireSelf, async (req, res) => {
     // Header first: without it a retry could never be told apart from a new order.
     const idempotencyKey = readIdempotencyKey(req);
     const input = parseBody(createOrderSchema, req.body);
@@ -94,7 +98,7 @@ export const createOrderRouter = ({
     res.status(201).location(`/api/v1/orders/${order.id}`).json(ok(order));
   });
 
-  router.get('/orders/:orderId', authenticate, limit, async (req, res) => {
+  router.get('/orders/:orderId', ...guards, async (req, res) => {
     // The column is a UUID: anything else could never match, and must not reach the database.
     if (!UUID_PATTERN.test(req.params.orderId)) throw notFound();
     res.json(ok(await orderService.get(callerOf(res.locals), req.params.orderId)));
