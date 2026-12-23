@@ -68,6 +68,7 @@ const UNSUPPORTED_BODY = {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   if (error instanceof AppError) {
+    if (error.retryAfterSec !== undefined) res.set('Retry-After', String(error.retryAfterSec));
     res.status(error.status).json(fail(error.code, error.message, error.details));
     return;
   }

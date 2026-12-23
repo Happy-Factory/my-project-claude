@@ -158,7 +158,7 @@ curl -i -X POST http://localhost:3000/api/v1/auth/login \
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | `email` / `password` が検証に通らない（`details` 付き） |
 | 401 | `INVALID_CREDENTIALS` | メールが未登録、またはパスワード不一致。どちらも同じ応答 |
-| 429 | `RATE_LIMITED` | ログイン用のレート制限を超えた（`Retry-After` 付き） |
+| 429 | `RATE_LIMITED` | ログイン用のレート制限を超えた、またはそのアカウントへのログイン失敗が上限に達した（どちらも `Retry-After` 付き） |
 | 400 / 413 / 415 | 共通エラー参照 | ボディを読めない |
 | 500 | `INTERNAL_ERROR` | 想定外の例外 |
 
@@ -166,6 +166,13 @@ WHY: 未登録メールでもダミーのハッシュと bcrypt 比較を実行�
 登録済みメールを推測させないため（`auth-service.ts` の `DUMMY_PASSWORD_HASH`）。
 
 レート制限: あり（クライアント IP ごと、ログイン専用の枠）。失敗したリクエストも成功したリクエストも数える。
+
+アカウント単位の制限: あり。同じメールアドレス（小文字化した後の値）へのログイン失敗が 15 分以内に 5 回に達すると、
+窓が終わるまで正しいパスワードでも 429 を返す。ログインに成功すると失敗回数はリセットされる。
+詳細は [運用ガイド](../operations/auth.md#アカウント単位のログイン失敗制限) を参照。
+
+WHY 未登録のメールアドレスも同じようにロックするのか: 登録済みのアドレスだけをロックすると、429 が返るかどうかで
+登録の有無がわかってしまうため。
 
 ### POST /api/v1/auth/refresh
 
@@ -354,7 +361,7 @@ Set-Cookie: refresh_token=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00
 | `INVALID_TOKEN` | 401 | `requireAuth`（`GET /me`） | refresh して 1 回だけ再送する。それでも 401 ならサインアウト |
 | `UNAUTHORIZED` | 401 | `requireAuth`（ヘッダなし・形式違い）、`GET /me`（ユーザー削除済み） | refresh して 1 回だけ再送する。それでも 401 ならサインアウト |
 | `REFRESH_RACE` | 409 | refresh | 少し待って refresh を再試行する。サインアウトしない |
-| `RATE_LIMITED` | 429 | login、refresh（レート制限） | `Retry-After` 秒待つ。サインアウトしない |
+| `RATE_LIMITED` | 429 | login、refresh（レート制限）、login（アカウント単位の失敗制限） | `Retry-After` 秒待つ。サインアウトしない |
 | `NOT_FOUND` | 404 | 未定義のルート（`notFoundHandler`） | 呼び出し先を直す（バグ） |
 | `INTERNAL_ERROR` | 500 | 全ルート（想定外の例外） | 一時的な障害として扱い、後で再試行する |
 
