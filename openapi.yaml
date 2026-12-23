@@ -54,8 +54,6 @@ paths:
 
         ページングはカーソル方式。次のページは、レスポンスの `nextCursor` を `cursor` に渡して取得する。
         `hasMore` が `false` なら最後のページ。新しい注文が増えても、ページ間で重複や抜けが出ない。
-
-        結果はユーザーごとに 5 分間キャッシュされ、そのユーザーの注文が登録されると破棄される。
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -195,7 +193,9 @@ paths:
       tags: [Orders]
       operationId: getOrder
       summary: 注文の詳細取得
-      description: 注文 1 件を明細付きで返す。注文の持ち主以外には、存在しない場合と同じく 404 を返す。
+      description: |
+        注文 1 件を明細付きで返す。注文の持ち主以外や、UUID の形式でない `orderId` には、
+        存在しない場合と同じく 404 を返す。
       responses:
         '200':
           description: 注文の詳細
@@ -203,8 +203,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderResponse'
-        '400':
-          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -365,6 +363,7 @@ components:
         unitPrice:
           type: integer
           minimum: 0
+          maximum: 1000000000
           description: 注文時点の単価（通貨の最小単位）
         quantity:
           type: integer
@@ -444,6 +443,10 @@ components:
         unitPrice:
           type: integer
           minimum: 0
+          maximum: 1000000000
+          description: |
+            通貨の最小単位。上限は、合計金額（100 件 × 999 個 × 単価）が
+            JavaScript で正確に扱える整数の範囲に収まるようにするため。
         quantity:
           type: integer
           minimum: 1
@@ -506,7 +509,6 @@ components:
       type: string
       description: |
         エラーコード（正本は `src/api/contract.ts` の `ERROR_CODES`）。
-        `IDEMPOTENCY_CONFLICT` は本 API のために追加が必要な新規コード。
       enum:
         - VALIDATION_ERROR
         - INVALID_JSON

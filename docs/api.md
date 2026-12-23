@@ -49,8 +49,6 @@ GET /api/v1/users/{userId}/orders
 
 ページングはカーソル方式。次のページは、レスポンスの `nextCursor` を `cursor` に渡して取得する。`hasMore` が `false` なら最後のページ。新しい注文が増えても、ページ間で重複や抜けが出ない。
 
-結果はユーザーごとに 5 分間キャッシュされ、そのユーザーの注文が登録されると破棄される。
-
 #### パラメータ
 
 | 名前 | 場所 | 型 | 必須 | 説明 |
@@ -182,7 +180,7 @@ GET /api/v1/orders/{orderId}
 
 `operationId`: `getOrder`
 
-注文 1 件を明細付きで返す。注文の持ち主以外には、存在しない場合と同じく 404 を返す。
+注文 1 件を明細付きで返す。注文の持ち主以外や、UUID の形式でない `orderId` には、存在しない場合と同じく 404 を返す。
 
 #### パラメータ
 
@@ -199,7 +197,6 @@ GET /api/v1/orders/{orderId}
 | ステータス | 内容 | 本文 |
 | --- | --- | --- |
 | 200 | 注文の詳細 | [OrderResponse](#orderresponse) |
-| 400 | 入力値が不正 | [ErrorBody](#errorbody)（[詳細](#400-validationerror)） |
 | 401 | 未認証 | [ErrorBody](#errorbody)（[詳細](#401-unauthorized)） |
 | 404 | 注文が存在しない、または持ち主ではない | [ErrorBody](#errorbody)（[詳細](#404-notfound)） |
 | 429 | 回数制限超過 | [ErrorBody](#errorbody)（[詳細](#429-ratelimited)） |
@@ -285,7 +282,7 @@ GET /api/v1/orders/{orderId}
 | --- | --- | --- | --- |
 | `productId` | string（1〜64 文字） | 必須 | 商品 ID（SKU） |
 | `productName` | string（1〜200 文字） | 必須 | 注文時点の商品名（後で商品名が変わっても履歴は変えない） |
-| `unitPrice` | integer（0 以上） | 必須 | 注文時点の単価（通貨の最小単位） |
+| `unitPrice` | integer（0〜1,000,000,000） | 必須 | 注文時点の単価（通貨の最小単位） |
 | `quantity` | integer（1〜999） | 必須 | |
 | `lineAmount` | integer（0 以上） | 必須 | `unitPrice × quantity`（サーバーが計算） |
 
@@ -317,7 +314,7 @@ ISO 4217 通貨コード。string、パターン `^[A-Z]{3}$`（例: `JPY`）。
 | --- | --- | --- | --- |
 | `productId` | string（1〜64 文字） | 必須 | |
 | `productName` | string（1〜200 文字） | 必須 | |
-| `unitPrice` | integer（0 以上） | 必須 | |
+| `unitPrice` | integer（0〜1,000,000,000） | 必須 | 上限は、合計金額（100 件 × 999 個 × 単価）が JavaScript で正確に扱える整数の範囲に収まるようにするため |
 | `quantity` | integer（1〜999） | 必須 | |
 
 ### OrderList
@@ -373,5 +370,3 @@ ISO 4217 通貨コード。string、パターン `^[A-Z]{3}$`（例: `JPY`）。
 | `PAYLOAD_TOO_LARGE` | 413 |
 | `RATE_LIMITED` | 429 |
 | `INTERNAL_ERROR` | 500 |
-
-> `IDEMPOTENCY_CONFLICT` は `ERROR_CODES` にまだない。この API を実装するときに追加する。
