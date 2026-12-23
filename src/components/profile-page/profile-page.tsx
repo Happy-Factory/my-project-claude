@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import type { UserProfile } from '../../models/user-profile';
 import { formatCount, formatJoinedDate, getInitials } from '../../utils/format';
+import { toSafeHttpUrl } from '../../utils/safe-url';
 import styles from './profile-page.module.css';
 
 export interface ProfilePageProps {
@@ -20,6 +21,8 @@ export default function ProfilePage({ profile, onEdit }: ProfilePageProps) {
   const detailsId = useId();
   const avatarLabel = `${profile.displayName}のプロフィール画像`;
   const joined = formatJoinedDate(profile.joinedAt);
+  const avatarUrl = toSafeHttpUrl(profile.avatarUrl);
+  const websiteUrl = toSafeHttpUrl(profile.websiteUrl);
 
   const stats = [
     { label: '注文', value: profile.stats.orders },
@@ -30,12 +33,12 @@ export default function ProfilePage({ profile, onEdit }: ProfilePageProps) {
   const optionalRows: (DetailRow | null)[] = [
     profile.email ? { label: 'メールアドレス', value: profile.email } : null,
     profile.location ? { label: '所在地', value: profile.location } : null,
-    profile.websiteUrl
+    websiteUrl
       ? {
           label: 'Web サイト',
           value: (
-            <a href={profile.websiteUrl} target="_blank" rel="noopener noreferrer">
-              {profile.websiteUrl}
+            <a href={websiteUrl} target="_blank" rel="noopener noreferrer">
+              {websiteUrl}
             </a>
           ),
         }
@@ -47,8 +50,8 @@ export default function ProfilePage({ profile, onEdit }: ProfilePageProps) {
   return (
     <main className={styles.page} aria-labelledby={titleId}>
       <section className={`${styles.card} ${styles.summary}`}>
-        {profile.avatarUrl ? (
-          <img className={styles.avatar} src={profile.avatarUrl} alt={avatarLabel} />
+        {avatarUrl ? (
+          <img className={styles.avatar} src={avatarUrl} alt={avatarLabel} />
         ) : (
           <div className={styles.avatar} role="img" aria-label={avatarLabel}>
             {getInitials(profile.displayName)}
