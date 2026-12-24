@@ -4,8 +4,10 @@
 import request from 'supertest';
 import { createApp } from '../../../src/server/app';
 import { createAuthService } from '../../../src/server/services/auth-service';
+import { createOrderService } from '../../../src/server/services/order-service';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
+  createFakeOrderRepository,
   createFakeRefreshTokenRepository,
   createFakeUserRepository,
   TEST_PASSWORD,
@@ -38,6 +40,7 @@ const buildApp = ({ rateLimit, now = Date.now }: BuildOptions = {}) => {
     authService,
     tokenService,
     users,
+    orderService: createOrderService({ orders: createFakeOrderRepository() }),
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
     ...(rateLimit ? { rateLimit } : {}),
@@ -256,6 +259,7 @@ describe('auth API', () => {
         },
         tokenService,
         users: createFakeUserRepository([TEST_USER]),
+        orderService: createOrderService({ orders: createFakeOrderRepository() }),
         accessTtlSec: ACCESS_TTL_SEC,
         refreshTtlSec: REFRESH_TTL_SEC,
       });

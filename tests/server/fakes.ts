@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import type {
-  RefreshTokenRecord,
-  RefreshTokenRepository,
-  UserRecord,
-  UserRepository,
+import {
+  OrderOwnerMissingError,
+  type OrderRecord,
+  type OrderRepository,
+  type RefreshTokenRecord,
+  type RefreshTokenRepository,
+  type UserRecord,
+  type UserRepository,
 } from '../../src/server/repositories/types';
 
 /** Cost 4 keeps tests fast; production hashes use cost 12. */
@@ -66,6 +69,66 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
           row.revokedAt === null &&
           row.expiresAt.getTime() > at.getTime(),
       ),
+  };
+};
+
+export interface FakeOrderRepository extends OrderRepository {
+  rows: OrderRecord[];
+}
+
+const copyOrder = (row: OrderRecord): OrderRecord => ({
+  ...row,
+  items: row.items.map((item) => ({ ...item })),
+});
+
+// Same order as the SQL `ORDER BY "orderedAt" DESC, id DESC` (uuid order is lowercase hex order).
+const newestFirst = (a: OrderRecord, b: OrderRecord): number =>
+  b.orderedAt.getTime() - a.orderedAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+/**
+ * `userIds`, when given, plays the User table: creating an order for anyone else fails like the
+ * foreign key does in Postgres. Omitted, every user exists.
+ */
+export const createFakeOrderRepository = (userIds?: string[]): FakeOrderRepository => {
+  const rows: OrderRecord[] = [];
+  return {
+    rows,
+    createOnce: async (input) => {
+      if (userIds && !userIds.includes(input.userId)) throw new OrderOwnerMissingError();
+      const existing = rows.find(
+        (row) => row.userId === input.userId && row.idempotencyKey === input.idempotencyKey,
+      );
+      if (existing) return { order: copyOrder(existing), created: false };
+      const row: OrderRecord = {
+        ...input,
+        id: randomUUID(),
+        status: 'placed',
+        items: input.items.map((item) => ({ ...item })),
+        createdAt: input.orderedAt,
+        updatedAt: input.orderedAt,
+      };
+      rows.push(row);
+      return { order: copyOrder(row), created: true };
+    },
+    findById: async (id) => {
+      const row = rows.find((candidate) => candidate.id === id);
+      return row ? copyOrder(row) : null;
+    },
+    listByUser: async ({ userId, limit, cursor, status, from, to }) =>
+      rows
+        .filter(
+          (row) =>
+            row.userId === userId &&
+            (!status || row.status === status) &&
+            (!from || row.orderedAt.getTime() >= from.getTime()) &&
+            (!to || row.orderedAt.getTime() < to.getTime()) &&
+            (!cursor ||
+              row.orderedAt.getTime() < cursor.orderedAt.getTime() ||
+              (row.orderedAt.getTime() === cursor.orderedAt.getTime() && row.id < cursor.id)),
+        )
+        .sort(newestFirst)
+        .slice(0, limit)
+        .map(copyOrder),
   };
 };
 

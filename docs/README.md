@@ -3,6 +3,7 @@
 | ドキュメント | 内容 |
 | --- | --- |
 | [認証 API リファレンス](api/auth.md) | トークン設計、レスポンス形式、各エンドポイント、ローテーションと再利用検知、Cookie、エラーコード、クライアントの動作 |
+| [注文履歴 API リファレンス](api.md) | 注文一覧（カーソル方式のページング）、注文の登録（`Idempotency-Key`）、注文の詳細、エラーコード。HTML 版は [api/index.html](api/index.html)、仕様の正本は [`openapi.yaml`](../openapi.yaml) |
 | [認証 API の運用ガイド](operations/auth.md) | 環境変数、`TRUST_PROXY`、レート制限、DB マイグレーション、ローカル開発 |
 
 API の型とエラーコードの正本は [`src/api/contract.ts`](../src/api/contract.ts)。

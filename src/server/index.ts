@@ -4,10 +4,12 @@ import { loadConfig } from './config';
 import { PrismaClient } from './generated/prisma/client';
 import { logError, logWarn } from './http/log';
 import {
+  createPrismaOrderRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
 } from './repositories/prisma-repositories';
 import { createAuthService } from './services/auth-service';
+import { createOrderService } from './services/order-service';
 import { createTokenService } from './services/token-service';
 
 const main = async (): Promise<void> => {
@@ -32,6 +34,7 @@ const main = async (): Promise<void> => {
     authService,
     tokenService,
     users,
+    orderService: createOrderService({ orders: createPrismaOrderRepository(prisma) }),
     accessTtlSec: config.accessTtlSec,
     refreshTtlSec: config.refreshTtlSec,
     rateLimit: { max: config.authRateLimitPerHour, windowSec: 3600 },

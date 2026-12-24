@@ -1,0 +1,552 @@
+openapi: 3.1.0
+info:
+  title: Order History API
+  version: 1.0.0
+  summary: ユーザーの注文履歴の取得・登録 API
+  description: |
+    ユーザーの注文履歴を取得・登録する API。
+
+    - 認証: `POST /api/v1/auth/login` で得たアクセストークン（HS256 JWT）を
+      `Authorization: Bearer <token>` で送る。
+    - 認可: 自分自身（JWT の `sub` と一致する `userId`）の注文のみ操作できる。
+      本人以外の注文や存在しない ID には、どちらも 404（`NOT_FOUND`）を返す。
+      403 にすると、その ID が存在することが外から分かってしまうため。
+      ロールはないため、管理者が他人の注文を見る機能は含めない。
+    - レスポンス形式はプロジェクト共通のエンベロープ（`src/api/contract.ts` の
+      `SuccessBody` / `ErrorBody`）に従う。
+      - 成功: `{ success: true, data, timestamp, version }`
+      - エラー: `{ success: false, error: { code, message, details? }, timestamp }`
+    - 金額は通貨の最小単位の整数（JPY なら円）で表す。浮動小数点の丸め誤差を避けるため。
+      金額はすべてサーバーが計算し、クライアントからは受け取らない。
+    - 注文は登録後に変更できない（PUT / DELETE は用意しない）。キャンセルなどの状態変更は
+      将来 `PATCH /api/v1/orders/{orderId}` で扱う。
+    - 回数制限: 認証済みユーザーごとに 1 時間 1000 リクエスト。超えると 429 と `Retry-After` を返す。
+  license:
+    name: UNLICENSED
+    identifier: UNLICENSED
+servers:
+  - url: '{scheme}://{host}'
+    description: |
+      環境別のベース URL。`host` を環境に合わせて差し替える
+      （ローカル開発は `localhost:3000`。ステージング / 本番のホスト名は未確定）。
+    variables:
+      scheme:
+        enum: [http, https]
+        default: https
+      host:
+        default: localhost:3000
+        description: 'ローカル: localhost:3000 / ステージング・本番: デプロイ先のホスト名'
+tags:
+  - name: Orders
+    description: ユーザーの注文履歴
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/users/{userId}/orders:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Orders]
+      operationId: listUserOrders
+      summary: 注文履歴の一覧取得
+      description: |
+        指定ユーザーの注文履歴を新しい順（`orderedAt` 降順、同時刻は `id` 降順）で返す。
+
+        ページングはカーソル方式。次のページは、レスポンスの `nextCursor` を `cursor` に渡して取得する。
+        `hasMore` が `false` なら最後のページ。新しい注文が増えても、ページ間で重複や抜けが出ない。
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          required: false
+          description: 注文ステータスで絞り込む
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: from
+          in: query
+          required: false
+          description: この日時以降（含む）に注文されたものに絞り込む（ISO 8601）
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: この日時より前（含まない）に注文されたものに絞り込む（ISO 8601）
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: 注文履歴の一覧
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OrderList'
+              examples:
+                default:
+                  value:
+                    success: true
+                    data:
+                      items:
+                        - id: 0b6f3c3e-5a8e-4c1e-9d6a-2f1b7e9a4c11
+                          userId: 6d1f2a90-3b4c-4e5f-8a7b-9c0d1e2f3a4b
+                          status: paid
+                          currency: JPY
+                          subtotalAmount: 3300
+                          totalAmount: 3300
+                          items:
+                            - productId: SKU-001
+                              productName: ノート
+                              unitPrice: 1100
+                              quantity: 3
+                              lineAmount: 3300
+                          note: 午前中に配達希望
+                          orderedAt: '2026-12-20T10:15:00.000Z'
+                          createdAt: '2026-12-20T10:15:00.123Z'
+                          updatedAt: '2026-12-20T10:15:00.123Z'
+                      nextCursor: eyJvcmRlcmVkQXQiOiIyMDI2LTEyLTIwVDEwOjE1OjAwLjAwMFoiLCJpZCI6IjBiNmYifQ
+                      hasMore: true
+                    timestamp: '2026-12-23T00:00:00.000Z'
+                    version: v1
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Orders]
+      operationId: createUserOrder
+      summary: 注文の登録
+      description: |
+        指定ユーザーの注文を1件登録する。
+
+        - `status` は `placed` で作られる。`orderedAt` はサーバーの現在時刻。
+        - `subtotalAmount`・`totalAmount`・各明細の `lineAmount` はサーバーが計算する
+          （クライアントの値は信用しない）。`id`・`userId`・`status`・金額はリクエストで受け付けない。
+        - 商品名と単価は注文時点の値として保存し、後で商品が変わっても履歴は変えない。
+          **要確認**: 商品テーブルがないため、現状は単価をクライアントから受け取っている。
+          実際の購入処理に使う場合は、サーバー側で商品テーブルから単価を引くこと。
+        - `Idempotency-Key` は必須。同じキーで同じ内容が再送された場合は、新規作成せず最初の結果
+          （201 と同じ本文・`Location`）を返す。同じキーで内容が違う場合は 409。
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            examples:
+              default:
+                value:
+                  currency: JPY
+                  items:
+                    - productId: SKU-001
+                      productName: ノート
+                      unitPrice: 1100
+                      quantity: 3
+                  note: 午前中に配達希望
+      responses:
+        '201':
+          description: 登録された注文（同じ `Idempotency-Key` での再送時も、最初の結果を同じ形で返す）
+          headers:
+            Location:
+              description: 作成された注文の URL（`/api/v1/orders/{orderId}`）
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: 注文の詳細取得
+      description: |
+        注文 1 件を明細付きで返す。注文の持ち主以外や、UUID の形式でない `orderId` には、
+        存在しない場合と同じく 404 を返す。
+      responses:
+        '200':
+          description: 注文の詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: '`POST /api/v1/auth/login` / `POST /api/v1/auth/refresh` で発行されるアクセストークン'
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: ユーザー ID（認証ユーザー自身の ID のみ許可。それ以外は 404）
+      schema:
+        type: string
+        format: uuid
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: 注文 ID
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        前のレスポンスの `nextCursor`。省略すると先頭ページを返す。
+        中身は `(orderedAt, id)` を base64url にした文字列だが、クライアントは解釈しないこと。
+        不正な値は 400（`VALIDATION_ERROR`）。
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]+$'
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: 1 ページあたりの件数
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        冪等キー（クライアントが生成する UUID など）。通信のリトライで再送するときは同じ値を送る。
+        キーはユーザーごとに一意として扱う。省略すると 400（`VALIDATION_ERROR`）。
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+  headers:
+    RetryAfter:
+      description: 再試行できるまでの秒数
+      schema:
+        type: integer
+        minimum: 0
+  responses:
+    ValidationError:
+      description: |
+        入力値が不正（`VALIDATION_ERROR` / `INVALID_JSON` / `UNSUPPORTED_BODY`）。
+        `VALIDATION_ERROR` では `details` に項目ごとのエラーを入れる。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+          examples:
+            validation:
+              value:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid request
+                  details:
+                    items.0.quantity:
+                      - must be greater than or equal to 1
+                timestamp: '2026-12-23T00:00:00.000Z'
+    Unauthorized:
+      description: |
+        アクセストークンがない・不正・期限切れ（`UNAUTHORIZED` / `INVALID_TOKEN`）。
+        トークンは有効でもユーザーが削除済みの場合も 401（`UNAUTHORIZED`）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    NotFound:
+      description: |
+        注文が存在しない、または本人以外のユーザー・注文を指定した（`NOT_FOUND`）。
+        存在の有無を外から区別できないよう、どちらも同じレスポンスにする。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    IdempotencyConflict:
+      description: 同じ `Idempotency-Key` で異なる内容が送られた（`IDEMPOTENCY_CONFLICT`）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    PayloadTooLarge:
+      description: リクエストボディが大きすぎる（`PAYLOAD_TOO_LARGE`、上限 10kb）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    RateLimited:
+      description: 回数制限を超えた（`RATE_LIMITED`。認証済みユーザーごとに 1 時間 1000 リクエスト）
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    InternalError:
+      description: サーバー内部エラー（`INTERNAL_ERROR`。内部メッセージは返さない）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    OrderStatus:
+      type: string
+      description: 注文ステータス。登録直後は `placed`
+      enum: [placed, paid, shipped, delivered, cancelled]
+    Currency:
+      type: string
+      description: ISO 4217 通貨コード
+      pattern: '^[A-Z]{3}$'
+      examples: [JPY]
+    OrderItem:
+      type: object
+      additionalProperties: false
+      required: [productId, productName, unitPrice, quantity, lineAmount]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 商品 ID（SKU）
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 注文時点の商品名（後で商品名が変わっても履歴は変えない）
+        unitPrice:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: 注文時点の単価（通貨の最小単位）
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+        lineAmount:
+          type: integer
+          minimum: 0
+          description: '`unitPrice × quantity`（サーバーが計算）'
+    Order:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - userId
+        - status
+        - currency
+        - subtotalAmount
+        - totalAmount
+        - items
+        - orderedAt
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: サーバーが採番
+        userId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        subtotalAmount:
+          type: integer
+          minimum: 0
+          description: 明細の `lineAmount` の合計（サーバーが計算）
+        totalAmount:
+          type: integer
+          minimum: 0
+          description: 支払い総額（サーバーが計算）
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        note:
+          type: string
+          maxLength: 500
+          description: 注文メモ（任意）
+        orderedAt:
+          type: string
+          format: date-time
+          description: 注文日時。並び順とカーソルの基準
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateOrderItem:
+      type: object
+      additionalProperties: false
+      required: [productId, productName, unitPrice, quantity]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        unitPrice:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+          description: |
+            通貨の最小単位。上限は、合計金額（100 件 × 999 個 × 単価）が
+            JavaScript で正確に扱える整数の範囲に収まるようにするため。
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      description: '`id`・`userId`・`status`・金額・`orderedAt` は受け付けない（送ると 400）'
+      required: [currency, items]
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CreateOrderItem'
+        note:
+          type: string
+          maxLength: 500
+    OrderList:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        nextCursor:
+          type: [string, 'null']
+          description: 次のページを取るための `cursor`。最後のページでは `null`
+        hasMore:
+          type: boolean
+          description: 次のページがあるか
+    SuccessEnvelope:
+      type: object
+      description: 成功レスポンスの共通エンベロープ（`SuccessBody<T>`）
+      required: [success, data, timestamp, version]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data: {}
+        timestamp:
+          type: string
+          format: date-time
+        version:
+          type: string
+    OrderResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/Order'
+    ErrorCode:
+      type: string
+      description: |
+        エラーコード（正本は `src/api/contract.ts` の `ERROR_CODES`）。
+      enum:
+        - VALIDATION_ERROR
+        - INVALID_JSON
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_BODY
+        - UNAUTHORIZED
+        - INVALID_TOKEN
+        - NOT_FOUND
+        - IDEMPOTENCY_CONFLICT
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      description: エラーレスポンス（`ErrorBody`）
+      required: [success, error, timestamp]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+            details:
+              type: object
+              description: フィールドごとのエラー（`FieldErrors`）
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+        timestamp:
+          type: string
+          format: date-time
