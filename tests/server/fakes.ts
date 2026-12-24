@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import {
   EntryOwnerNotFoundError,
   ProjectInUseError,
+  type ProjectRecord,
   type EntryRecord,
   type EntryRepository,
   type ProjectRepository,
@@ -82,7 +83,7 @@ export interface FakeEntryRepository extends EntryRepository {
 }
 
 export interface FakeProjectRepository extends ProjectRepository {
-  rows: { id: string }[];
+  rows: ProjectRecord[];
 }
 
 /**
@@ -90,16 +91,18 @@ export interface FakeProjectRepository extends ProjectRepository {
  * RESTRICT foreign key does in Postgres.
  */
 export const createFakeProjectRepository = (
-  projects: readonly { id: string }[] = [],
+  projects: readonly ProjectRecord[] = [],
   inUse: readonly string[] = [],
 ): FakeProjectRepository => {
   const rows = [...projects];
   return {
     rows,
     findById: async (id) => rows.find((project) => project.id === id) ?? null,
-    delete: async (id) => {
+    delete: async (id, ownerId) => {
       if (inUse.includes(id)) throw new ProjectInUseError();
-      const index = rows.findIndex((project) => project.id === id);
+      const index = rows.findIndex(
+        (project) => project.id === id && project.createdById === ownerId,
+      );
       if (index === -1) return false;
       rows.splice(index, 1);
       return true;

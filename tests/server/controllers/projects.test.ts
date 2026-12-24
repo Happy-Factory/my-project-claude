@@ -6,6 +6,7 @@ import { createApp } from '../../../src/server/app';
 import { createAuthService } from '../../../src/server/services/auth-service';
 import { createOrderService } from '../../../src/server/services/order-service';
 import { createTokenService } from '../../../src/server/services/token-service';
+import type { ProjectRecord } from '../../../src/server/repositories/types';
 import {
   createFakeEntryRepository,
   createFakeOrderRepository,
@@ -22,11 +23,14 @@ const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 const UNKNOWN_PROJECT_ID = '44444444-4444-4444-8444-444444444444';
 
 interface BuildAppOptions {
-  projects?: { id: string }[];
+  projects?: ProjectRecord[];
   inUse?: string[];
 }
 
-const buildApp = ({ projects = [{ id: PROJECT_ID }], inUse = [] }: BuildAppOptions = {}) => {
+const buildApp = ({
+  projects = [{ id: PROJECT_ID, createdById: TEST_USER.id }],
+  inUse = [],
+}: BuildAppOptions = {}) => {
   const users = createFakeUserRepository([TEST_USER]);
   const tokenService = createTokenService({ secret: JWT_SECRET, accessTtlSec: ACCESS_TTL_SEC });
   const projectRepository = createFakeProjectRepository(projects, inUse);
@@ -48,8 +52,12 @@ const buildApp = ({ projects = [{ id: PROJECT_ID }], inUse = [] }: BuildAppOptio
   return { app, projectRepository, tokenService };
 };
 
-const bearerFor = async (tokenService: ReturnType<typeof buildApp>['tokenService']) =>
-  `Bearer ${await tokenService.issueAccessToken(TEST_USER.id)}`;
+const bearerFor = async (
+  tokenService: ReturnType<typeof buildApp>['tokenService'],
+  userId: string = TEST_USER.id,
+) => `Bearer ${await tokenService.issueAccessToken(userId)}`;
+
+const OTHER_USER_ID = '33333333-3333-4333-8333-333333333333';
 
 describe('projects API', () => {
   beforeEach(() => {
@@ -69,6 +77,31 @@ describe('projects API', () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ success: true, data: { id: PROJECT_ID }, version: '1.0' });
       expect(projectRepository.rows).toHaveLength(0);
+    });
+
+    it('returns 403 FORBIDDEN for a user who did not create the project, and keeps it', async () => {
+      const { app, projectRepository, tokenService } = buildApp();
+
+      const res = await request(app)
+        .delete(`/api/v1/projects/${PROJECT_ID}`)
+        .set('Authorization', await bearerFor(tokenService, OTHER_USER_ID));
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(projectRepository.rows).toHaveLength(1);
+    });
+
+    it('returns 403 for a project whose creator account no longer exists', async () => {
+      const { app, projectRepository, tokenService } = buildApp({
+        projects: [{ id: PROJECT_ID, createdById: null }],
+      });
+
+      const res = await request(app)
+        .delete(`/api/v1/projects/${PROJECT_ID}`)
+        .set('Authorization', await bearerFor(tokenService));
+
+      expect(res.status).toBe(403);
+      expect(projectRepository.rows).toHaveLength(1);
     });
 
     it('returns 404 NOT_FOUND for a project that does not exist', async () => {

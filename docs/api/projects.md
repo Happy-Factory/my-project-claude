@@ -6,7 +6,7 @@
 
 案件を 1 件削除する。認証必須（`Authorization: Bearer <accessToken>`）。
 
-現時点では、認証済みの利用者であれば誰でも任意の案件を削除できる。案件の所有者や所属の概念はまだ無い。
+削除できるのは案件の作成者だけ。作成者でない利用者は 403 を受け取り、案件は残る。作成者のアカウントが削除されていた案件は、誰も削除できない。
 
 ### パスパラメータ
 
@@ -34,9 +34,10 @@
 | 400 | `VALIDATION_ERROR` | `projectId` が UUID 形式でない（`details.projectId` に理由） |
 | 401 | `UNAUTHORIZED` | `Authorization` ヘッダがない、または形式が `Bearer` ではない |
 | 401 | `INVALID_TOKEN` | アクセストークンが無効または期限切れ |
+| 403 | `FORBIDDEN` | 案件の作成者ではない、または作成者が存在しない |
 | 404 | `NOT_FOUND` | その ID の案件が存在しない |
 | 409 | `CONFLICT` | 案件に作業時間の記録が 1 件以上残っている。記録を先に削除する必要がある |
 
 ### 保存先
 
-`Project` テーブル（マイグレーション `20261224000100_add_projects`）。`TimeEntry.projectId` は RESTRICT の外部キーで、記録が残っている案件は DB が削除を拒否する。API はこの拒否を 409 に変換する。
+`Project` テーブル（マイグレーション `20261224000100_add_projects`、作成者は `20261224000200_add_project_creator` の `createdById`）。作成者の利用者が削除されると `createdById` は空になる（SET NULL）。`TimeEntry.projectId` は RESTRICT の外部キーで、記録が残っている案件は DB が削除を拒否する。API はこの拒否を 409 に変換する。

@@ -90,11 +90,19 @@ export class ProjectInUseError extends Error {
   }
 }
 
+/** What the API reads about a project. `createdById` is null once the creator's account is gone. */
+export interface ProjectRecord {
+  id: string;
+  createdById: string | null;
+}
+
 export interface ProjectRepository {
-  /** Only existence matters to the entries API, so only the id is read. */
-  findById: (id: string) => Promise<{ id: string } | null>;
-  /** True if a project was removed, false if none had that id. */
-  delete: (id: string) => Promise<boolean>;
+  findById: (id: string) => Promise<ProjectRecord | null>;
+  /**
+   * Removes the project only if `ownerId` created it. True if a row was removed; false if there
+   * was no such project or the caller is not its creator.
+   */
+  delete: (id: string, ownerId: string) => Promise<boolean>;
 }
 
 /** Amounts are plain numbers here: the largest possible total stays far below 2^53. */

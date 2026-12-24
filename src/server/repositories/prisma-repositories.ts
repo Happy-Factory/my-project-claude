@@ -19,10 +19,11 @@ export type EntryDb = Pick<PrismaClient, 'timeEntry'>;
 export type ProjectDb = Pick<PrismaClient, 'project'>;
 
 export const createPrismaProjectRepository = (db: ProjectDb): ProjectRepository => ({
-  findById: (id) => db.project.findUnique({ where: { id }, select: { id: true } }),
-  delete: async (id) => {
+  findById: (id) =>
+    db.project.findUnique({ where: { id }, select: { id: true, createdById: true } }),
+  delete: async (id, ownerId) => {
     try {
-      const { count } = await db.project.deleteMany({ where: { id } });
+      const { count } = await db.project.deleteMany({ where: { id, createdById: ownerId } });
       return count > 0;
     } catch (error: unknown) {
       // TimeEntry.projectId is RESTRICT: Postgres refuses the delete while entries reference it.

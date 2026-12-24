@@ -103,10 +103,13 @@ describe('Prisma repositories', () => {
 
       await repo.findById('p-1');
 
-      expect(findUnique).toHaveBeenCalledWith({ where: { id: 'p-1' }, select: { id: true } });
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { id: 'p-1' },
+        select: { id: true, createdById: true },
+      });
     });
 
-    it('deletes by id and reports whether a row was removed', async () => {
+    it('deletes only projects the given user created, and reports whether a row was removed', async () => {
       const deleteMany = jest
         .fn()
         .mockResolvedValueOnce({ count: 1 })
@@ -115,9 +118,9 @@ describe('Prisma repositories', () => {
         project: { deleteMany },
       } as unknown as ProjectDb);
 
-      await expect(repo.delete('p-1')).resolves.toBe(true);
-      await expect(repo.delete('p-2')).resolves.toBe(false);
-      expect(deleteMany).toHaveBeenNthCalledWith(1, { where: { id: 'p-1' } });
+      await expect(repo.delete('p-1', 'u-1')).resolves.toBe(true);
+      await expect(repo.delete('p-2', 'u-1')).resolves.toBe(false);
+      expect(deleteMany).toHaveBeenNthCalledWith(1, { where: { id: 'p-1', createdById: 'u-1' } });
     });
 
     it('turns a project that time entries still reference into ProjectInUseError', async () => {
@@ -126,7 +129,7 @@ describe('Prisma repositories', () => {
         project: { deleteMany },
       } as unknown as ProjectDb);
 
-      await expect(repo.delete('p-1')).rejects.toBeInstanceOf(ProjectInUseError);
+      await expect(repo.delete('p-1', 'u-1')).rejects.toBeInstanceOf(ProjectInUseError);
     });
   });
 

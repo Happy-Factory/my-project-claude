@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../../../src/server/app';
 import { createAuthService } from '../../../src/server/services/auth-service';
 import { createOrderService } from '../../../src/server/services/order-service';
-import type { UserRecord } from '../../../src/server/repositories/types';
+import type { ProjectRecord, UserRecord } from '../../../src/server/repositories/types';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeEntryRepository,
@@ -29,14 +29,14 @@ const OTHER_USER: UserRecord = {
 
 interface BuildAppOptions {
   users?: UserRecord[];
-  projects?: { id: string }[];
+  projects?: ProjectRecord[];
   entryRateLimit?: { max: number; windowSec: number };
 }
 
 // The entries fake reads the same user list as the user repository, like the foreign key does.
 const buildApp = ({
   users = [TEST_USER],
-  projects = [{ id: PROJECT_ID }],
+  projects = [{ id: PROJECT_ID, createdById: TEST_USER.id }],
   entryRateLimit,
 }: BuildAppOptions = {}) => {
   const userRepository = createFakeUserRepository(users);
