@@ -52,6 +52,13 @@ export interface MeData {
   createdAt: string;
 }
 
+/** `data` of POST /entries (201). `duration` is in seconds. */
+export interface EntryData {
+  id: string;
+  project_id: string;
+  duration: number;
+}
+
 export const ORDER_STATUSES = ['placed', 'paid', 'shipped', 'delivered', 'cancelled'] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];

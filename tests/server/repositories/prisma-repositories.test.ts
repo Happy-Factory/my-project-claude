@@ -2,8 +2,16 @@
  * @jest-environment node
  */
 import {
+  EntryOwnerNotFoundError,
+  EntryProjectNotFoundError,
+} from '../../../src/server/repositories/types';
+import {
+  createPrismaEntryRepository,
+  createPrismaProjectRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
+  type EntryDb,
+  type ProjectDb,
   type RefreshTokenDb,
   type UserDb,
 } from '../../../src/server/repositories/prisma-repositories';
@@ -27,6 +35,74 @@ describe('Prisma repositories', () => {
         where: { id: 'id-1' },
         select: { id: true, email: true, createdAt: true },
       });
+    });
+  });
+
+  describe('entry repository', () => {
+    it('creates the entry with exactly the fields it was given', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'e-1' });
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      await repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      expect(create).toHaveBeenCalledWith({
+        data: { userId: 'u-1', projectId: 'p-1', duration: 900 },
+      });
+    });
+
+    // Shape of Prisma 7's error for a foreign key violation, as seen against Postgres.
+    const foreignKeyError = (constraint: string) =>
+      Object.assign(new Error('Foreign key constraint failed'), {
+        code: 'P2003',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } },
+          },
+        },
+      });
+
+    it('turns a violated owner foreign key into EntryOwnerNotFoundError', async () => {
+      const create = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_userId_fkey'));
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBeInstanceOf(EntryOwnerNotFoundError);
+    });
+
+    it('turns a violated project foreign key into EntryProjectNotFoundError', async () => {
+      const create = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_projectId_fkey'));
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBeInstanceOf(EntryProjectNotFoundError);
+    });
+
+    it('rethrows other database errors unchanged', async () => {
+      const checkError = Object.assign(new Error('check violated'), {
+        code: 'P2004',
+        meta: { driverAdapterError: { cause: { kind: 'CheckViolation' } } },
+      });
+      const create = jest.fn().mockRejectedValue(checkError);
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBe(checkError);
+    });
+  });
+
+  describe('project repository', () => {
+    it('looks a project up by id, reading only the id', async () => {
+      const findUnique = jest.fn().mockResolvedValue(null);
+      const repo = createPrismaProjectRepository({
+        project: { findUnique },
+      } as unknown as ProjectDb);
+
+      await repo.findById('p-1');
+
+      expect(findUnique).toHaveBeenCalledWith({ where: { id: 'p-1' }, select: { id: true } });
     });
   });
 

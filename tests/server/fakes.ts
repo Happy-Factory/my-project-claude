@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import {
+  EntryOwnerNotFoundError,
+  type EntryRecord,
+  type EntryRepository,
+  type ProjectRepository,
   OrderOwnerMissingError,
   type OrderRecord,
   type OrderRepository,
@@ -69,6 +73,32 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
           row.revokedAt === null &&
           row.expiresAt.getTime() > at.getTime(),
       ),
+  };
+};
+
+export interface FakeEntryRepository extends EntryRepository {
+  rows: EntryRecord[];
+}
+
+export const createFakeProjectRepository = (
+  projects: readonly { id: string }[] = [],
+): ProjectRepository => ({
+  findById: async (id) => projects.find((project) => project.id === id) ?? null,
+});
+
+/** Like the foreign key: an entry can only be inserted for a user that is still in `owners`. */
+export const createFakeEntryRepository = (
+  owners: readonly UserRecord[] = [],
+): FakeEntryRepository => {
+  const rows: EntryRecord[] = [];
+  return {
+    rows,
+    create: async (input) => {
+      if (!owners.some((owner) => owner.id === input.userId)) throw new EntryOwnerNotFoundError();
+      const row: EntryRecord = { id: randomUUID(), createdAt: new Date(), ...input };
+      rows.push(row);
+      return { ...row };
+    },
   };
 };
 

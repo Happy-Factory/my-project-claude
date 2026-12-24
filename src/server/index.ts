@@ -4,6 +4,8 @@ import { loadConfig } from './config';
 import { PrismaClient } from './generated/prisma/client';
 import { logError, logWarn } from './http/log';
 import {
+  createPrismaEntryRepository,
+  createPrismaProjectRepository,
   createPrismaOrderRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
@@ -34,6 +36,8 @@ const main = async (): Promise<void> => {
     authService,
     tokenService,
     users,
+    entries: createPrismaEntryRepository(prisma),
+    projects: createPrismaProjectRepository(prisma),
     orderService: createOrderService({ orders: createPrismaOrderRepository(prisma) }),
     accessTtlSec: config.accessTtlSec,
     refreshTtlSec: config.refreshTtlSec,

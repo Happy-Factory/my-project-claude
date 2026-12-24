@@ -50,6 +50,43 @@ export interface RefreshTokenRepository {
   hasActiveToken: (familyId: string, at: Date) => Promise<boolean>;
 }
 
+export interface NewEntry {
+  userId: string;
+  projectId: string;
+  /** Seconds worked; the API validates the range before it reaches the repository. */
+  duration: number;
+}
+
+export interface EntryRecord extends NewEntry {
+  id: string;
+  createdAt: Date;
+}
+
+/** Raised by EntryRepository.create when the owning user no longer exists. */
+export class EntryOwnerNotFoundError extends Error {
+  constructor() {
+    super('Entry owner does not exist');
+    this.name = 'EntryOwnerNotFoundError';
+  }
+}
+
+/** Raised by EntryRepository.create when the project no longer exists. */
+export class EntryProjectNotFoundError extends Error {
+  constructor() {
+    super('Entry project does not exist');
+    this.name = 'EntryProjectNotFoundError';
+  }
+}
+
+export interface EntryRepository {
+  create: (input: NewEntry) => Promise<EntryRecord>;
+}
+
+export interface ProjectRepository {
+  /** Only existence matters to the entries API, so only the id is read. */
+  findById: (id: string) => Promise<{ id: string } | null>;
+}
+
 /** Amounts are plain numbers here: the largest possible total stays far below 2^53. */
 export interface OrderItemRecord {
   productId: string;

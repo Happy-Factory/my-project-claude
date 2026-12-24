@@ -7,7 +7,9 @@ import { createAuthService } from '../../../src/server/services/auth-service';
 import { createOrderService } from '../../../src/server/services/order-service';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
+  createFakeEntryRepository,
   createFakeOrderRepository,
+  createFakeProjectRepository,
   createFakeRefreshTokenRepository,
   createFakeUserRepository,
   TEST_USER,
@@ -40,6 +42,8 @@ const buildApp = (orderRateLimit?: { max: number; windowSec: number }) => {
     }),
     tokenService,
     users,
+    entries: createFakeEntryRepository(),
+    projects: createFakeProjectRepository(),
     orderService: createOrderService({ orders }),
     accessTtlSec: 3600,
     refreshTtlSec: 3600,

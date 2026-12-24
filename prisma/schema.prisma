@@ -30,6 +30,7 @@ model User {
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
   Task          Task[]
   refreshTokens RefreshToken[]
+  timeEntries   TimeEntry[]
   orders        Order[]
 }
 
@@ -97,6 +98,28 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+/// A project that time can be recorded against. Only existence is modelled so far.
+model Project {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  TimeEntries TimeEntry[]
+}
+
+/// Time worked on a project. Deleting a project with time recorded against it is refused.
+model TimeEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  projectId String   @db.Uuid
+  /// Seconds worked. The CHECK constraint "TimeEntry_duration_range" enforces 1..86400.
+  duration  Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Project   Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([userId, projectId])
 }
 
 enum TaskStatus {
