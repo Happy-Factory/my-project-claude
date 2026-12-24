@@ -1,11 +1,12 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import { createAuthRouter } from './controllers/auth-controller';
+import { createEntriesRouter } from './controllers/entries-controller';
 import { createMeRouter } from './controllers/me-controller';
 import { errorHandler, notFoundHandler } from './http/response';
 import { createRateLimiter } from './middleware/rate-limit';
 import { requireAuth } from './middleware/require-auth';
-import type { UserRepository } from './repositories/types';
+import type { EntryRepository, UserRepository } from './repositories/types';
 import type { AuthService } from './services/auth-service';
 import type { TokenService } from './services/token-service';
 
@@ -13,6 +14,7 @@ export interface AppDeps {
   authService: AuthService;
   tokenService: TokenService;
   users: UserRepository;
+  entries: EntryRepository;
   accessTtlSec: number;
   refreshTtlSec: number;
   /** Per client IP and per route on the public auth endpoints (src/api/CLAUDE.md: 100/hour). */
@@ -28,6 +30,7 @@ export const createApp = ({
   authService,
   tokenService,
   users,
+  entries,
   accessTtlSec,
   refreshTtlSec,
   rateLimit = DEFAULT_RATE_LIMIT,
@@ -51,6 +54,10 @@ export const createApp = ({
   );
   // Auth is applied per route, not to all of /api/v1, so unknown paths still return 404.
   app.use('/api/v1', createMeRouter({ users, authenticate: requireAuth(tokenService) }));
+  app.use(
+    '/api/v1',
+    createEntriesRouter({ users, entries, authenticate: requireAuth(tokenService) }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

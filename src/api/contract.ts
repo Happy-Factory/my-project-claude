@@ -50,3 +50,10 @@ export interface MeData {
   email: string;
   createdAt: string;
 }
+
+/** `data` of POST /entries (201). `duration` is in seconds. */
+export interface EntryData {
+  id: string;
+  project_id: string;
+  duration: number;
+}

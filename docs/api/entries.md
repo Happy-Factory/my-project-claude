@@ -1,0 +1,52 @@
+# 作業時間記録 API リファレンス
+
+利用者が案件（`project_id`）に対して作業時間を記録するエンドポイント（REQ-001）。
+
+## POST /api/v1/entries
+
+作業時間を 1 件記録する。認証必須（`Authorization: Bearer <accessToken>`）。
+
+### リクエスト
+
+```json
+{
+  "project_id": "22222222-2222-4222-8222-222222222222",
+  "duration": 1800
+}
+```
+
+| フィールド | 型 | 必須 | 制約 |
+| --- | --- | --- | --- |
+| `project_id` | UUID 文字列 | はい | UUID 形式であること。案件の存在は検証しない（Project テーブルは未実装） |
+| `duration` | 整数（秒） | はい | 1 以上 86400（24 時間）以下。小数・文字列は不可 |
+
+記録の所有者は必ずアクセストークンの利用者になる。リクエストボディの `userId` などは無視される。
+
+### レスポンス: 201 Created
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "b3f1c9de-0a51-4c7e-9d2a-7e0f4f2a9c10",
+    "project_id": "22222222-2222-4222-8222-222222222222",
+    "duration": 1800
+  },
+  "timestamp": "2026-12-24T08:00:00.000Z",
+  "version": "1.0"
+}
+```
+
+### エラー
+
+| HTTP | `error.code` | 条件 |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | フィールドの欠落・形式・範囲の誤り（`details` にフィールド単位のメッセージ） |
+| 400 | `INVALID_JSON` | ボディが JSON として不正 |
+| 401 | `UNAUTHORIZED` | `Authorization` ヘッダがない、または形式が `Bearer` ではない |
+| 401 | `INVALID_TOKEN` | アクセストークンが無効または期限切れ |
+
+### 保存先
+
+`TimeEntry` テーブル（マイグレーション `20261224000000_add_time_entries`）。`duration` の範囲は
+API の検証に加え、DB の CHECK 制約 `TimeEntry_duration_range` でも担保する。利用者を削除すると記録も削除される（CASCADE）。

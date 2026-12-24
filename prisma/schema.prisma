@@ -30,6 +30,7 @@ model User {
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
   Task          Task[]
   refreshTokens RefreshToken[]
+  timeEntries   TimeEntry[]
 }
 
 /// Access tokens are stateless JWTs and are never stored; only refresh tokens live here.
@@ -47,6 +48,19 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+/// Time worked on a project. `projectId` is not a foreign key: there is no Project table yet.
+model TimeEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  projectId String   @db.Uuid
+  /// Seconds worked. The CHECK constraint "TimeEntry_duration_range" enforces 1..86400.
+  duration  Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, projectId])
 }
 
 enum TaskStatus {

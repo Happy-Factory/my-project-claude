@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type {
+  EntryRecord,
+  EntryRepository,
   RefreshTokenRecord,
   RefreshTokenRepository,
   UserRecord,
@@ -66,6 +68,22 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
           row.revokedAt === null &&
           row.expiresAt.getTime() > at.getTime(),
       ),
+  };
+};
+
+export interface FakeEntryRepository extends EntryRepository {
+  rows: EntryRecord[];
+}
+
+export const createFakeEntryRepository = (): FakeEntryRepository => {
+  const rows: EntryRecord[] = [];
+  return {
+    rows,
+    create: async (input) => {
+      const row: EntryRecord = { id: randomUUID(), createdAt: new Date(), ...input };
+      rows.push(row);
+      return { ...row };
+    },
   };
 };
 

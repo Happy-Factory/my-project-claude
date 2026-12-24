@@ -1,8 +1,13 @@
 import type { PrismaClient } from '../generated/prisma/client';
-import type { RefreshTokenRepository, UserRepository } from './types';
+import type { EntryRepository, RefreshTokenRepository, UserRepository } from './types';
 
 export type UserDb = Pick<PrismaClient, 'user'>;
 export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
+export type EntryDb = Pick<PrismaClient, 'timeEntry'>;
+
+export const createPrismaEntryRepository = (db: EntryDb): EntryRepository => ({
+  create: (data) => db.timeEntry.create({ data }),
+});
 
 const PUBLIC_USER_SELECT = { id: true, email: true, createdAt: true } as const;
 // The password hash leaves the database for login only; controllers must not return it.

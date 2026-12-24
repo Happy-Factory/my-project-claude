@@ -47,3 +47,19 @@ export interface RefreshTokenRepository {
   /** True while the family still has a usable token, i.e. the session lives on. */
   hasActiveToken: (familyId: string, at: Date) => Promise<boolean>;
 }
+
+export interface NewEntry {
+  userId: string;
+  projectId: string;
+  /** Seconds worked; the API validates the range before it reaches the repository. */
+  duration: number;
+}
+
+export interface EntryRecord extends NewEntry {
+  id: string;
+  createdAt: Date;
+}
+
+export interface EntryRepository {
+  create: (input: NewEntry) => Promise<EntryRecord>;
+}

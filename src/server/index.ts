@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { PrismaClient } from './generated/prisma/client';
 import { logError, logWarn } from './http/log';
 import {
+  createPrismaEntryRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
 } from './repositories/prisma-repositories';
@@ -32,6 +33,7 @@ const main = async (): Promise<void> => {
     authService,
     tokenService,
     users,
+    entries: createPrismaEntryRepository(prisma),
     accessTtlSec: config.accessTtlSec,
     refreshTtlSec: config.refreshTtlSec,
     rateLimit: { max: config.authRateLimitPerHour, windowSec: 3600 },

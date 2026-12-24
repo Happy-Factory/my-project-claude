@@ -2,8 +2,10 @@
  * @jest-environment node
  */
 import {
+  createPrismaEntryRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
+  type EntryDb,
   type RefreshTokenDb,
   type UserDb,
 } from '../../../src/server/repositories/prisma-repositories';
@@ -26,6 +28,19 @@ describe('Prisma repositories', () => {
       expect(findUnique).toHaveBeenNthCalledWith(2, {
         where: { id: 'id-1' },
         select: { id: true, email: true, createdAt: true },
+      });
+    });
+  });
+
+  describe('entry repository', () => {
+    it('creates the entry with exactly the fields it was given', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'e-1' });
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      await repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      expect(create).toHaveBeenCalledWith({
+        data: { userId: 'u-1', projectId: 'p-1', duration: 900 },
       });
     });
   });
