@@ -1,6 +1,7 @@
 import type { PrismaClient } from '../generated/prisma/client';
 import {
   EntryOwnerNotFoundError,
+  EntryProjectNotFoundError,
   type EntryRepository,
   type ProjectRepository,
   type RefreshTokenRepository,
@@ -16,21 +17,45 @@ export const createPrismaProjectRepository = (db: ProjectDb): ProjectRepository 
   findById: (id) => db.project.findUnique({ where: { id }, select: { id: true } }),
 });
 
-/** PostgreSQL SQLSTATE for a foreign key violation (Prisma 7 exposes it as `sqlState`). */
-const FOREIGN_KEY_VIOLATION = '23503';
+/** Prisma's code for a foreign key violation on write (checked against Postgres). */
+const FOREIGN_KEY_VIOLATION_CODE = 'P2003';
+const FOREIGN_KEY_KIND = 'ForeignKeyConstraintViolation';
+// Constraint names Prisma generates from the schema: <Table>_<column>_fkey.
+const TIME_ENTRY_OWNER_FK = 'TimeEntry_userId_fkey';
+const TIME_ENTRY_PROJECT_FK = 'TimeEntry_projectId_fkey';
 
-const isForeignKeyViolation = (error: unknown): boolean =>
-  error instanceof Error && 'sqlState' in error && error.sqlState === FOREIGN_KEY_VIOLATION;
+interface ForeignKeyCause {
+  kind?: string;
+  constraint?: { index?: string };
+}
+
+/** Name of the foreign key a failed write violated, or undefined for any other error. */
+const violatedForeignKey = (error: unknown): string | undefined => {
+  if (typeof error !== 'object' || error === null) return undefined;
+  if (!('code' in error) || error.code !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
+  const meta: unknown = 'meta' in error ? error.meta : undefined;
+  const cause = readDriverCause(meta);
+  return cause?.kind === FOREIGN_KEY_KIND ? cause.constraint?.index : undefined;
+};
+
+const readDriverCause = (meta: unknown): ForeignKeyCause | undefined => {
+  if (typeof meta !== 'object' || meta === null || !('driverAdapterError' in meta))
+    return undefined;
+  const adapterError: unknown = meta.driverAdapterError;
+  if (typeof adapterError !== 'object' || adapterError === null || !('cause' in adapterError))
+    return undefined;
+  const cause: unknown = adapterError.cause;
+  return typeof cause === 'object' && cause !== null ? (cause as ForeignKeyCause) : undefined;
+};
 
 export const createPrismaEntryRepository = (db: EntryDb): EntryRepository => ({
   create: async (data) => {
     try {
       return await db.timeEntry.create({ data });
     } catch (error: unknown) {
-      // The controller checks the project first, so the foreign key that can fail here is the
-      // owner's. A project deleted between that check and this insert would also land here.
-      // Telling the two apart needs the constraint name, which is not verified against Postgres yet.
-      if (isForeignKeyViolation(error)) throw new EntryOwnerNotFoundError();
+      const violated = violatedForeignKey(error);
+      if (violated === TIME_ENTRY_OWNER_FK) throw new EntryOwnerNotFoundError();
+      if (violated === TIME_ENTRY_PROJECT_FK) throw new EntryProjectNotFoundError();
       throw error;
     }
   },

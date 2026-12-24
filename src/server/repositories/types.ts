@@ -68,6 +68,14 @@ export class EntryOwnerNotFoundError extends Error {
   }
 }
 
+/** Raised by EntryRepository.create when the project no longer exists. */
+export class EntryProjectNotFoundError extends Error {
+  constructor() {
+    super('Entry project does not exist');
+    this.name = 'EntryProjectNotFoundError';
+  }
+}
+
 export interface EntryRepository {
   create: (input: NewEntry) => Promise<EntryRecord>;
 }

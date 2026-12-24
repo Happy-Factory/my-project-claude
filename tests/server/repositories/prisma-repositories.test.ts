@@ -1,7 +1,10 @@
 /**
  * @jest-environment node
  */
-import { EntryOwnerNotFoundError } from '../../../src/server/repositories/types';
+import {
+  EntryOwnerNotFoundError,
+  EntryProjectNotFoundError,
+} from '../../../src/server/repositories/types';
 import {
   createPrismaEntryRepository,
   createPrismaProjectRepository,
@@ -47,9 +50,19 @@ describe('Prisma repositories', () => {
       });
     });
 
-    it('turns a foreign key violation (SQLSTATE 23503) into EntryOwnerNotFoundError', async () => {
-      const fkError = Object.assign(new Error('foreign key violated'), { sqlState: '23503' });
-      const create = jest.fn().mockRejectedValue(fkError);
+    // Shape of Prisma 7's error for a foreign key violation, as seen against Postgres.
+    const foreignKeyError = (constraint: string) =>
+      Object.assign(new Error('Foreign key constraint failed'), {
+        code: 'P2003',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } },
+          },
+        },
+      });
+
+    it('turns a violated owner foreign key into EntryOwnerNotFoundError', async () => {
+      const create = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_userId_fkey'));
       const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
 
       const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
@@ -57,8 +70,20 @@ describe('Prisma repositories', () => {
       await expect(attempt).rejects.toBeInstanceOf(EntryOwnerNotFoundError);
     });
 
+    it('turns a violated project foreign key into EntryProjectNotFoundError', async () => {
+      const create = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_projectId_fkey'));
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBeInstanceOf(EntryProjectNotFoundError);
+    });
+
     it('rethrows other database errors unchanged', async () => {
-      const checkError = Object.assign(new Error('check violated'), { sqlState: '23514' });
+      const checkError = Object.assign(new Error('check violated'), {
+        code: 'P2004',
+        meta: { driverAdapterError: { cause: { kind: 'CheckViolation' } } },
+      });
       const create = jest.fn().mockRejectedValue(checkError);
       const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
 
