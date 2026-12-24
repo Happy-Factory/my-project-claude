@@ -60,6 +60,14 @@ export interface EntryRecord extends NewEntry {
   createdAt: Date;
 }
 
+/** Raised by EntryRepository.create when the owning user no longer exists. */
+export class EntryOwnerNotFoundError extends Error {
+  constructor() {
+    super('Entry owner does not exist');
+    this.name = 'EntryOwnerNotFoundError';
+  }
+}
+
 export interface EntryRepository {
   create: (input: NewEntry) => Promise<EntryRecord>;
 }

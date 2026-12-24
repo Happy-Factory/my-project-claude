@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import type {
-  EntryRecord,
-  EntryRepository,
-  RefreshTokenRecord,
-  RefreshTokenRepository,
-  UserRecord,
-  UserRepository,
+import {
+  EntryOwnerNotFoundError,
+  type EntryRecord,
+  type EntryRepository,
+  type RefreshTokenRecord,
+  type RefreshTokenRepository,
+  type UserRecord,
+  type UserRepository,
 } from '../../src/server/repositories/types';
 
 /** Cost 4 keeps tests fast; production hashes use cost 12. */
@@ -75,11 +76,15 @@ export interface FakeEntryRepository extends EntryRepository {
   rows: EntryRecord[];
 }
 
-export const createFakeEntryRepository = (): FakeEntryRepository => {
+/** Like the foreign key: an entry can only be inserted for a user that is still in `owners`. */
+export const createFakeEntryRepository = (
+  owners: readonly UserRecord[] = [],
+): FakeEntryRepository => {
   const rows: EntryRecord[] = [];
   return {
     rows,
     create: async (input) => {
+      if (!owners.some((owner) => owner.id === input.userId)) throw new EntryOwnerNotFoundError();
       const row: EntryRecord = { id: randomUUID(), createdAt: new Date(), ...input };
       rows.push(row);
       return { ...row };

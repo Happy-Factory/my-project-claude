@@ -4,6 +4,7 @@
 import request from 'supertest';
 import { createApp } from '../../../src/server/app';
 import { createAuthService } from '../../../src/server/services/auth-service';
+import type { UserRecord } from '../../../src/server/repositories/types';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeEntryRepository,
@@ -17,28 +18,44 @@ const REFRESH_TTL_SEC = 30 * 24 * 3600;
 const JWT_SECRET = 'test-secret-that-is-at-least-32-bytes-long!!';
 const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 
-const buildApp = (users = createFakeUserRepository([TEST_USER])) => {
+const OTHER_USER: UserRecord = {
+  ...TEST_USER,
+  id: '33333333-3333-4333-8333-333333333333',
+  email: 'bob@example.com',
+};
+
+interface BuildAppOptions {
+  users?: UserRecord[];
+  entryRateLimit?: { max: number; windowSec: number };
+}
+
+// The entries fake reads the same user list as the user repository, like the foreign key does.
+const buildApp = ({ users = [TEST_USER], entryRateLimit }: BuildAppOptions = {}) => {
+  const userRepository = createFakeUserRepository(users);
   const tokenService = createTokenService({ secret: JWT_SECRET, accessTtlSec: ACCESS_TTL_SEC });
   const authService = createAuthService({
-    users,
+    users: userRepository,
     refreshTokens: createFakeRefreshTokenRepository(),
     tokenService,
     refreshTtlSec: REFRESH_TTL_SEC,
   });
-  const entries = createFakeEntryRepository();
+  const entries = createFakeEntryRepository(users);
   const app = createApp({
     authService,
     tokenService,
-    users,
+    users: userRepository,
     entries,
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
+    entryRateLimit,
   });
   return { app, entries, tokenService };
 };
 
-const bearerFor = async (tokenService: ReturnType<typeof buildApp>['tokenService']) =>
-  `Bearer ${await tokenService.issueAccessToken(TEST_USER.id)}`;
+const bearerFor = async (
+  tokenService: ReturnType<typeof buildApp>['tokenService'],
+  userId: string = TEST_USER.id,
+) => `Bearer ${await tokenService.issueAccessToken(userId)}`;
 
 describe('time entries API', () => {
   beforeEach(() => {
@@ -178,7 +195,7 @@ describe('time entries API', () => {
     });
 
     it('returns 401 when the token is valid but the user no longer exists', async () => {
-      const { app, entries, tokenService } = buildApp(createFakeUserRepository([]));
+      const { app, entries, tokenService } = buildApp({ users: [] });
 
       const res = await request(app)
         .post('/api/v1/entries')
@@ -188,6 +205,43 @@ describe('time entries API', () => {
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('UNAUTHORIZED');
       expect(entries.rows).toHaveLength(0);
+    });
+
+    it('returns 429 once a user exceeds the entry rate limit, and stores nothing more', async () => {
+      const { app, entries, tokenService } = buildApp({
+        entryRateLimit: { max: 2, windowSec: 3600 },
+      });
+      const auth = await bearerFor(tokenService);
+      const post = () =>
+        request(app)
+          .post('/api/v1/entries')
+          .set('Authorization', auth)
+          .send({ project_id: PROJECT_ID, duration: 60 });
+
+      await post();
+      await post();
+      const res = await post();
+
+      expect(res.status).toBe(429);
+      expect(res.body.error.code).toBe('RATE_LIMITED');
+      expect(res.headers['retry-after']).toBeDefined();
+      expect(entries.rows).toHaveLength(2);
+    });
+
+    it('counts entry requests per user, so one user cannot use up another', async () => {
+      const { app, tokenService } = buildApp({
+        users: [TEST_USER, OTHER_USER],
+        entryRateLimit: { max: 1, windowSec: 3600 },
+      });
+      const post = async (userId: string) =>
+        request(app)
+          .post('/api/v1/entries')
+          .set('Authorization', await bearerFor(tokenService, userId))
+          .send({ project_id: PROJECT_ID, duration: 60 });
+
+      expect((await post(TEST_USER.id)).status).toBe(201);
+      expect((await post(TEST_USER.id)).status).toBe(429);
+      expect((await post(OTHER_USER.id)).status).toBe(201);
     });
 
     it('accepts the maximum duration of 24 hours', async () => {

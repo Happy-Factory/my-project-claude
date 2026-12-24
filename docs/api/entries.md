@@ -45,6 +45,8 @@
 | 400 | `INVALID_JSON` | ボディが JSON として不正 |
 | 401 | `UNAUTHORIZED` | `Authorization` ヘッダがない、または形式が `Bearer` ではない |
 | 401 | `INVALID_TOKEN` | アクセストークンが無効または期限切れ |
+| 401 | `UNAUTHORIZED` | トークンは有効だが利用者が削除されている（`User no longer exists`） |
+| 429 | `RATE_LIMITED` | 同一利用者の記録数が上限を超えた。`Retry-After` ヘッダで待機秒数を返す（既定 100 件/時） |
 
 ### 保存先
 

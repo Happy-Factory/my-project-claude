@@ -1,12 +1,31 @@
 import type { PrismaClient } from '../generated/prisma/client';
-import type { EntryRepository, RefreshTokenRepository, UserRepository } from './types';
+import {
+  EntryOwnerNotFoundError,
+  type EntryRepository,
+  type RefreshTokenRepository,
+  type UserRepository,
+} from './types';
 
 export type UserDb = Pick<PrismaClient, 'user'>;
 export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
 export type EntryDb = Pick<PrismaClient, 'timeEntry'>;
 
+/** PostgreSQL SQLSTATE for a foreign key violation (Prisma 7 exposes it as `sqlState`). */
+const FOREIGN_KEY_VIOLATION = '23503';
+
+const isForeignKeyViolation = (error: unknown): boolean =>
+  error instanceof Error && 'sqlState' in error && error.sqlState === FOREIGN_KEY_VIOLATION;
+
 export const createPrismaEntryRepository = (db: EntryDb): EntryRepository => ({
-  create: (data) => db.timeEntry.create({ data }),
+  create: async (data) => {
+    try {
+      return await db.timeEntry.create({ data });
+    } catch (error: unknown) {
+      // The only foreign key on this insert is the owner. Revisit when project_id gets one.
+      if (isForeignKeyViolation(error)) throw new EntryOwnerNotFoundError();
+      throw error;
+    }
+  },
 });
 
 const PUBLIC_USER_SELECT = { id: true, email: true, createdAt: true } as const;

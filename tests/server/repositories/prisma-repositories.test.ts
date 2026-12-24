@@ -1,6 +1,7 @@
 /**
  * @jest-environment node
  */
+import { EntryOwnerNotFoundError } from '../../../src/server/repositories/types';
 import {
   createPrismaEntryRepository,
   createPrismaRefreshTokenRepository,
@@ -42,6 +43,26 @@ describe('Prisma repositories', () => {
       expect(create).toHaveBeenCalledWith({
         data: { userId: 'u-1', projectId: 'p-1', duration: 900 },
       });
+    });
+
+    it('turns a foreign key violation (SQLSTATE 23503) into EntryOwnerNotFoundError', async () => {
+      const fkError = Object.assign(new Error('foreign key violated'), { sqlState: '23503' });
+      const create = jest.fn().mockRejectedValue(fkError);
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBeInstanceOf(EntryOwnerNotFoundError);
+    });
+
+    it('rethrows other database errors unchanged', async () => {
+      const checkError = Object.assign(new Error('check violated'), { sqlState: '23514' });
+      const create = jest.fn().mockRejectedValue(checkError);
+      const repo = createPrismaEntryRepository({ timeEntry: { create } } as unknown as EntryDb);
+
+      const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
+
+      await expect(attempt).rejects.toBe(checkError);
     });
   });
 

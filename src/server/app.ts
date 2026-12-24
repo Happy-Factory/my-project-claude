@@ -19,11 +19,14 @@ export interface AppDeps {
   refreshTtlSec: number;
   /** Per client IP and per route on the public auth endpoints (src/api/CLAUDE.md: 100/hour). */
   rateLimit?: { max: number; windowSec: number };
+  /** Per authenticated user on POST /entries, so one account cannot flood the table. */
+  entryRateLimit?: { max: number; windowSec: number };
   /** Express `trust proxy`: without it, behind a proxy every client shares the proxy's IP. */
   trustProxy?: boolean | number | string;
 }
 
 const DEFAULT_RATE_LIMIT = { max: 100, windowSec: 3600 };
+const DEFAULT_ENTRY_RATE_LIMIT = { max: 100, windowSec: 3600 };
 
 /** Builds the app from its dependencies only, so tests run it with fakes and no database. */
 export const createApp = ({
@@ -34,6 +37,7 @@ export const createApp = ({
   accessTtlSec,
   refreshTtlSec,
   rateLimit = DEFAULT_RATE_LIMIT,
+  entryRateLimit = DEFAULT_ENTRY_RATE_LIMIT,
   trustProxy = false,
 }: AppDeps): Express => {
   const app = express();
@@ -56,7 +60,15 @@ export const createApp = ({
   app.use('/api/v1', createMeRouter({ users, authenticate: requireAuth(tokenService) }));
   app.use(
     '/api/v1',
-    createEntriesRouter({ users, entries, authenticate: requireAuth(tokenService) }),
+    createEntriesRouter({
+      entries,
+      authenticate: requireAuth(tokenService),
+      limitCreate: createRateLimiter({
+        ...entryRateLimit,
+        // Set by `authenticate` just before this runs; falls back to IP for safety.
+        keyOf: (req) => String(req.res?.locals.userId ?? req.ip),
+      }),
+    }),
   );
 
   app.use(notFoundHandler);
