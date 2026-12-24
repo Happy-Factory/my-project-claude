@@ -1,11 +1,15 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { ERROR_CODES, type EntryData } from '../../api/contract';
-import { unauthorized } from '../http/errors';
+import { AppError, unauthorized } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
 import type { AuthLocals } from '../middleware/require-auth';
-import { EntryOwnerNotFoundError, type EntryRepository } from '../repositories/types';
+import {
+  EntryOwnerNotFoundError,
+  type EntryRepository,
+  type ProjectRepository,
+} from '../repositories/types';
 
 /** One day: a single entry longer than this is almost certainly a mistyped unit or value. */
 export const MAX_ENTRY_DURATION_SEC = 24 * 60 * 60;
@@ -17,6 +21,7 @@ const createEntrySchema = z.object({
 
 export interface EntriesControllerDeps {
   entries: EntryRepository;
+  projects: ProjectRepository;
   authenticate: RequestHandler;
   /** Per-user limit; must run after `authenticate`, which sets the user id it keys on. */
   limitCreate: RequestHandler;
@@ -24,6 +29,7 @@ export interface EntriesControllerDeps {
 
 export const createEntriesRouter = ({
   entries,
+  projects,
   authenticate,
   limitCreate,
 }: EntriesControllerDeps): Router => {
@@ -32,6 +38,10 @@ export const createEntriesRouter = ({
   router.post('/entries', authenticate, limitCreate, async (req, res) => {
     const { userId } = res.locals as AuthLocals;
     const body = parseBody(createEntrySchema, req.body);
+    if (!(await projects.findById(body.project_id)))
+      throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'Request body is invalid', {
+        project_id: ['Project does not exist'],
+      });
     // A token stays valid until it expires, so a deleted user can still present one. The insert
     // is the check: a missing owner fails the foreign key, which the repository reports.
     const entry = await entries

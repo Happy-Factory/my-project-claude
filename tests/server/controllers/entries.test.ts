@@ -8,6 +8,7 @@ import type { UserRecord } from '../../../src/server/repositories/types';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeEntryRepository,
+  createFakeProjectRepository,
   createFakeRefreshTokenRepository,
   createFakeUserRepository,
   TEST_USER,
@@ -26,11 +27,16 @@ const OTHER_USER: UserRecord = {
 
 interface BuildAppOptions {
   users?: UserRecord[];
+  projects?: { id: string }[];
   entryRateLimit?: { max: number; windowSec: number };
 }
 
 // The entries fake reads the same user list as the user repository, like the foreign key does.
-const buildApp = ({ users = [TEST_USER], entryRateLimit }: BuildAppOptions = {}) => {
+const buildApp = ({
+  users = [TEST_USER],
+  projects = [{ id: PROJECT_ID }],
+  entryRateLimit,
+}: BuildAppOptions = {}) => {
   const userRepository = createFakeUserRepository(users);
   const tokenService = createTokenService({ secret: JWT_SECRET, accessTtlSec: ACCESS_TTL_SEC });
   const authService = createAuthService({
@@ -45,6 +51,7 @@ const buildApp = ({ users = [TEST_USER], entryRateLimit }: BuildAppOptions = {})
     tokenService,
     users: userRepository,
     entries,
+    projects: createFakeProjectRepository(projects),
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
     entryRateLimit,
@@ -204,6 +211,20 @@ describe('time entries API', () => {
 
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('UNAUTHORIZED');
+      expect(entries.rows).toHaveLength(0);
+    });
+
+    it('returns 400 naming project_id when the project does not exist, and stores nothing', async () => {
+      const { app, entries, tokenService } = buildApp({ projects: [] });
+
+      const res = await request(app)
+        .post('/api/v1/entries')
+        .set('Authorization', await bearerFor(tokenService))
+        .send({ project_id: PROJECT_ID, duration: 60 });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toHaveProperty('project_id');
       expect(entries.rows).toHaveLength(0);
     });
 

@@ -6,7 +6,7 @@ import { createMeRouter } from './controllers/me-controller';
 import { errorHandler, notFoundHandler } from './http/response';
 import { createRateLimiter } from './middleware/rate-limit';
 import { requireAuth } from './middleware/require-auth';
-import type { EntryRepository, UserRepository } from './repositories/types';
+import type { EntryRepository, ProjectRepository, UserRepository } from './repositories/types';
 import type { AuthService } from './services/auth-service';
 import type { TokenService } from './services/token-service';
 
@@ -15,6 +15,7 @@ export interface AppDeps {
   tokenService: TokenService;
   users: UserRepository;
   entries: EntryRepository;
+  projects: ProjectRepository;
   accessTtlSec: number;
   refreshTtlSec: number;
   /** Per client IP and per route on the public auth endpoints (src/api/CLAUDE.md: 100/hour). */
@@ -34,6 +35,7 @@ export const createApp = ({
   tokenService,
   users,
   entries,
+  projects,
   accessTtlSec,
   refreshTtlSec,
   rateLimit = DEFAULT_RATE_LIMIT,
@@ -62,6 +64,7 @@ export const createApp = ({
     '/api/v1',
     createEntriesRouter({
       entries,
+      projects,
       authenticate: requireAuth(tokenService),
       limitCreate: createRateLimiter({
         ...entryRateLimit,

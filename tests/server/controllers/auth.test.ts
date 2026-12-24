@@ -7,6 +7,7 @@ import { createAuthService } from '../../../src/server/services/auth-service';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeEntryRepository,
+  createFakeProjectRepository,
   createFakeRefreshTokenRepository,
   createFakeUserRepository,
   TEST_PASSWORD,
@@ -40,6 +41,7 @@ const buildApp = ({ rateLimit, now = Date.now }: BuildOptions = {}) => {
     tokenService,
     users,
     entries: createFakeEntryRepository(),
+    projects: createFakeProjectRepository(),
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
     ...(rateLimit ? { rateLimit } : {}),
@@ -259,6 +261,7 @@ describe('auth API', () => {
         tokenService,
         users: createFakeUserRepository([TEST_USER]),
         entries: createFakeEntryRepository(),
+        projects: createFakeProjectRepository(),
         accessTtlSec: ACCESS_TTL_SEC,
         refreshTtlSec: REFRESH_TTL_SEC,
       });

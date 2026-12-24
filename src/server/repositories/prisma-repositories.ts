@@ -2,6 +2,7 @@ import type { PrismaClient } from '../generated/prisma/client';
 import {
   EntryOwnerNotFoundError,
   type EntryRepository,
+  type ProjectRepository,
   type RefreshTokenRepository,
   type UserRepository,
 } from './types';
@@ -9,6 +10,11 @@ import {
 export type UserDb = Pick<PrismaClient, 'user'>;
 export type RefreshTokenDb = Pick<PrismaClient, 'refreshToken' | '$transaction'>;
 export type EntryDb = Pick<PrismaClient, 'timeEntry'>;
+export type ProjectDb = Pick<PrismaClient, 'project'>;
+
+export const createPrismaProjectRepository = (db: ProjectDb): ProjectRepository => ({
+  findById: (id) => db.project.findUnique({ where: { id }, select: { id: true } }),
+});
 
 /** PostgreSQL SQLSTATE for a foreign key violation (Prisma 7 exposes it as `sqlState`). */
 const FOREIGN_KEY_VIOLATION = '23503';
@@ -21,7 +27,9 @@ export const createPrismaEntryRepository = (db: EntryDb): EntryRepository => ({
     try {
       return await db.timeEntry.create({ data });
     } catch (error: unknown) {
-      // The only foreign key on this insert is the owner. Revisit when project_id gets one.
+      // The controller checks the project first, so the foreign key that can fail here is the
+      // owner's. A project deleted between that check and this insert would also land here.
+      // Telling the two apart needs the constraint name, which is not verified against Postgres yet.
       if (isForeignKeyViolation(error)) throw new EntryOwnerNotFoundError();
       throw error;
     }

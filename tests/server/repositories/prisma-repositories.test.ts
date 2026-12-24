@@ -4,9 +4,11 @@
 import { EntryOwnerNotFoundError } from '../../../src/server/repositories/types';
 import {
   createPrismaEntryRepository,
+  createPrismaProjectRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
   type EntryDb,
+  type ProjectDb,
   type RefreshTokenDb,
   type UserDb,
 } from '../../../src/server/repositories/prisma-repositories';
@@ -63,6 +65,19 @@ describe('Prisma repositories', () => {
       const attempt = repo.create({ userId: 'u-1', projectId: 'p-1', duration: 900 });
 
       await expect(attempt).rejects.toBe(checkError);
+    });
+  });
+
+  describe('project repository', () => {
+    it('looks a project up by id, reading only the id', async () => {
+      const findUnique = jest.fn().mockResolvedValue(null);
+      const repo = createPrismaProjectRepository({
+        project: { findUnique },
+      } as unknown as ProjectDb);
+
+      await repo.findById('p-1');
+
+      expect(findUnique).toHaveBeenCalledWith({ where: { id: 'p-1' }, select: { id: true } });
     });
   });
 

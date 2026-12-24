@@ -4,6 +4,7 @@ import {
   EntryOwnerNotFoundError,
   type EntryRecord,
   type EntryRepository,
+  type ProjectRepository,
   type RefreshTokenRecord,
   type RefreshTokenRepository,
   type UserRecord,
@@ -75,6 +76,12 @@ export const createFakeRefreshTokenRepository = (): FakeRefreshTokenRepository =
 export interface FakeEntryRepository extends EntryRepository {
   rows: EntryRecord[];
 }
+
+export const createFakeProjectRepository = (
+  projects: readonly { id: string }[] = [],
+): ProjectRepository => ({
+  findById: async (id) => projects.find((project) => project.id === id) ?? null,
+});
 
 /** Like the foreign key: an entry can only be inserted for a user that is still in `owners`. */
 export const createFakeEntryRepository = (

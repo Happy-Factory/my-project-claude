@@ -71,3 +71,8 @@ export class EntryOwnerNotFoundError extends Error {
 export interface EntryRepository {
   create: (input: NewEntry) => Promise<EntryRecord>;
 }
+
+export interface ProjectRepository {
+  /** Only existence matters to the entries API, so only the id is read. */
+  findById: (id: string) => Promise<{ id: string } | null>;
+}

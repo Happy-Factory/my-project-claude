@@ -50,7 +50,15 @@ model RefreshToken {
   @@index([familyId])
 }
 
-/// Time worked on a project. `projectId` is not a foreign key: there is no Project table yet.
+/// A project that time can be recorded against. Only existence is modelled so far.
+model Project {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  TimeEntries TimeEntry[]
+}
+
+/// Time worked on a project. Deleting a project with time recorded against it is refused.
 model TimeEntry {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
@@ -59,6 +67,7 @@ model TimeEntry {
   duration  Int
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Project   Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
 
   @@index([userId, projectId])
 }
