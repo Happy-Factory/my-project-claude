@@ -15,6 +15,7 @@ import type { TokenService } from './token-service';
  * Compared against when the email is unknown, so that path costs as much as a real check.
  * Cost 12 matches the existing hashes in the User table.
  */
+// nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- dummy hash for timing parity, grants no access
 const DUMMY_PASSWORD_HASH = '$2b$12$9nU6cnTqQJq16jgk/2VDy.8/be/4taoCES/4SKIevRUVbw6k1bzWq';
 
 export interface Session {
