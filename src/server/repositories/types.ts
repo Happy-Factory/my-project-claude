@@ -82,9 +82,19 @@ export interface EntryRepository {
   create: (input: NewEntry) => Promise<EntryRecord>;
 }
 
+/** Raised by ProjectRepository.delete while time entries still refer to the project. */
+export class ProjectInUseError extends Error {
+  constructor() {
+    super('Project has time entries recorded against it');
+    this.name = 'ProjectInUseError';
+  }
+}
+
 export interface ProjectRepository {
   /** Only existence matters to the entries API, so only the id is read. */
   findById: (id: string) => Promise<{ id: string } | null>;
+  /** True if a project was removed, false if none had that id. */
+  delete: (id: string) => Promise<boolean>;
 }
 
 /** Amounts are plain numbers here: the largest possible total stays far below 2^53. */

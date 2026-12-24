@@ -22,3 +22,6 @@ export const parseBody = <S extends z.ZodType>(schema: S, body: unknown): z.infe
 
 export const parseQuery = <S extends z.ZodType>(schema: S, query: unknown): z.infer<S> =>
   parseWith(schema, query ?? {}, 'Query parameters are invalid');
+
+export const parseParams = <S extends z.ZodType>(schema: S, params: unknown): z.infer<S> =>
+  parseWith(schema, params ?? {}, 'Path parameters are invalid');

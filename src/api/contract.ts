@@ -17,6 +17,7 @@ export const ERROR_CODES = {
   REFRESH_RACE: 'REFRESH_RACE',
   RATE_LIMITED: 'RATE_LIMITED',
   NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
@@ -50,6 +51,11 @@ export interface MeData {
   id: string;
   email: string;
   createdAt: string;
+}
+
+/** `data` of DELETE /projects/:projectId (200). */
+export interface DeletedProjectData {
+  id: string;
 }
 
 /** `data` of POST /entries (201). `duration` is in seconds. */

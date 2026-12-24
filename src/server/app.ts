@@ -4,6 +4,7 @@ import { createAuthRouter } from './controllers/auth-controller';
 import { createEntriesRouter } from './controllers/entries-controller';
 import { createMeRouter } from './controllers/me-controller';
 import { createOrderRouter } from './controllers/order-controller';
+import { createProjectsRouter } from './controllers/projects-controller';
 import { errorHandler, notFoundHandler } from './http/response';
 import { createRateLimiter } from './middleware/rate-limit';
 import { requireAuth, type AuthLocals } from './middleware/require-auth';
@@ -82,6 +83,7 @@ export const createApp = ({
       }),
     }),
   );
+  app.use('/api/v1', createProjectsRouter({ projects, authenticate: requireAuth(tokenService) }));
   app.use(
     '/api/v1',
     createOrderRouter({

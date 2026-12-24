@@ -4,6 +4,7 @@
 import {
   EntryOwnerNotFoundError,
   EntryProjectNotFoundError,
+  ProjectInUseError,
 } from '../../../src/server/repositories/types';
 import {
   createPrismaEntryRepository,
@@ -17,6 +18,17 @@ import {
 } from '../../../src/server/repositories/prisma-repositories';
 
 const AT = new Date('2026-12-13T00:00:00Z');
+
+// Shape of Prisma 7's error for a foreign key violation, as seen against Postgres.
+const foreignKeyError = (constraint: string) =>
+  Object.assign(new Error('Foreign key constraint failed'), {
+    code: 'P2003',
+    meta: {
+      driverAdapterError: {
+        cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } },
+      },
+    },
+  });
 
 describe('Prisma repositories', () => {
   describe('user repository', () => {
@@ -49,17 +61,6 @@ describe('Prisma repositories', () => {
         data: { userId: 'u-1', projectId: 'p-1', duration: 900 },
       });
     });
-
-    // Shape of Prisma 7's error for a foreign key violation, as seen against Postgres.
-    const foreignKeyError = (constraint: string) =>
-      Object.assign(new Error('Foreign key constraint failed'), {
-        code: 'P2003',
-        meta: {
-          driverAdapterError: {
-            cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } },
-          },
-        },
-      });
 
     it('turns a violated owner foreign key into EntryOwnerNotFoundError', async () => {
       const create = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_userId_fkey'));
@@ -103,6 +104,29 @@ describe('Prisma repositories', () => {
       await repo.findById('p-1');
 
       expect(findUnique).toHaveBeenCalledWith({ where: { id: 'p-1' }, select: { id: true } });
+    });
+
+    it('deletes by id and reports whether a row was removed', async () => {
+      const deleteMany = jest
+        .fn()
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+      const repo = createPrismaProjectRepository({
+        project: { deleteMany },
+      } as unknown as ProjectDb);
+
+      await expect(repo.delete('p-1')).resolves.toBe(true);
+      await expect(repo.delete('p-2')).resolves.toBe(false);
+      expect(deleteMany).toHaveBeenNthCalledWith(1, { where: { id: 'p-1' } });
+    });
+
+    it('turns a project that time entries still reference into ProjectInUseError', async () => {
+      const deleteMany = jest.fn().mockRejectedValue(foreignKeyError('TimeEntry_projectId_fkey'));
+      const repo = createPrismaProjectRepository({
+        project: { deleteMany },
+      } as unknown as ProjectDb);
+
+      await expect(repo.delete('p-1')).rejects.toBeInstanceOf(ProjectInUseError);
     });
   });
 
