@@ -4,10 +4,12 @@
 import request from 'supertest';
 import { createApp } from '../../../src/server/app';
 import { createAuthService } from '../../../src/server/services/auth-service';
+import { createOrderService } from '../../../src/server/services/order-service';
 import type { UserRecord } from '../../../src/server/repositories/types';
 import { createTokenService } from '../../../src/server/services/token-service';
 import {
   createFakeEntryRepository,
+  createFakeOrderRepository,
   createFakeProjectRepository,
   createFakeRefreshTokenRepository,
   createFakeUserRepository,
@@ -52,6 +54,7 @@ const buildApp = ({
     users: userRepository,
     entries,
     projects: createFakeProjectRepository(projects),
+    orderService: createOrderService({ orders: createFakeOrderRepository() }),
     accessTtlSec: ACCESS_TTL_SEC,
     refreshTtlSec: REFRESH_TTL_SEC,
     entryRateLimit,

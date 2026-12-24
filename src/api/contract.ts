@@ -17,6 +17,7 @@ export const ERROR_CODES = {
   REFRESH_RACE: 'REFRESH_RACE',
   RATE_LIMITED: 'RATE_LIMITED',
   NOT_FOUND: 'NOT_FOUND',
+  IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 
@@ -56,4 +57,40 @@ export interface EntryData {
   id: string;
   project_id: string;
   duration: number;
+}
+
+export const ORDER_STATUSES = ['placed', 'paid', 'shipped', 'delivered', 'cancelled'] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Amounts are integers in the currency's smallest unit, all computed by the server. */
+export interface OrderItemData {
+  productId: string;
+  /** Name and price as they were when the order was placed. */
+  productName: string;
+  unitPrice: number;
+  quantity: number;
+  lineAmount: number;
+}
+
+/** `data` of POST /users/:userId/orders and GET /orders/:orderId. */
+export interface OrderData {
+  id: string;
+  userId: string;
+  status: OrderStatus;
+  currency: string;
+  subtotalAmount: number;
+  totalAmount: number;
+  items: OrderItemData[];
+  note?: string;
+  orderedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `data` of GET /users/:userId/orders. Pass `nextCursor` back as `cursor`; never parse it. */
+export interface OrderListData {
+  items: OrderData[];
+  nextCursor: string | null;
+  hasMore: boolean;
 }

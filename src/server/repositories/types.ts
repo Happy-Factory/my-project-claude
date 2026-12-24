@@ -1,5 +1,7 @@
 // Services depend on these interfaces, not on Prisma, so they can be tested with in-memory fakes.
 
+import type { OrderStatus } from '../../api/contract';
+
 /** A user without credentials: what every lookup except login returns. */
 export interface PublicUserRecord {
   id: string;
@@ -83,4 +85,70 @@ export interface EntryRepository {
 export interface ProjectRepository {
   /** Only existence matters to the entries API, so only the id is read. */
   findById: (id: string) => Promise<{ id: string } | null>;
+}
+
+/** Amounts are plain numbers here: the largest possible total stays far below 2^53. */
+export interface OrderItemRecord {
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  quantity: number;
+  lineAmount: number;
+}
+
+export interface NewOrder {
+  userId: string;
+  idempotencyKey: string;
+  requestHash: string;
+  currency: string;
+  subtotalAmount: number;
+  totalAmount: number;
+  note: string | null;
+  orderedAt: Date;
+  /** Stored and returned in this order. */
+  items: OrderItemRecord[];
+}
+
+export interface OrderRecord extends NewOrder {
+  id: string;
+  status: OrderStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Position of the last row of a page: the next page starts strictly after it. */
+export interface OrderCursor {
+  orderedAt: Date;
+  id: string;
+}
+
+export interface OrderListQuery {
+  userId: string;
+  limit: number;
+  cursor?: OrderCursor;
+  status?: OrderStatus;
+  /** Inclusive. */
+  from?: Date;
+  /** Exclusive. */
+  to?: Date;
+}
+
+/** The order's user no longer exists (deleted while their access token was still valid). */
+export class OrderOwnerMissingError extends Error {
+  constructor() {
+    super('The order owner does not exist');
+    this.name = 'OrderOwnerMissingError';
+  }
+}
+
+export interface OrderRepository {
+  /**
+   * Creates the order, or returns the one already stored under (userId, idempotencyKey) with
+   * `created: false`, also when a concurrent request inserted it first. Throws
+   * OrderOwnerMissingError if `userId` has no user row.
+   */
+  createOnce: (input: NewOrder) => Promise<{ order: OrderRecord; created: boolean }>;
+  findById: (id: string) => Promise<OrderRecord | null>;
+  /** Newest first by (orderedAt, id), at most `limit` rows after `cursor`. */
+  listByUser: (query: OrderListQuery) => Promise<OrderRecord[]>;
 }

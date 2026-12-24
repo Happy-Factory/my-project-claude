@@ -157,7 +157,7 @@ npm run dev                # フロント: Vite。/api を http://localhost:3000
 | `start:server` | `tsx --env-file-if-exists=.env src/server/index.ts` |
 | `prisma:generate` | `prisma generate` |
 | `prisma:migrate` | `prisma migrate deploy` |
-| `test` / `typecheck` / `format:check` | `jest` / `tsc --noEmit` / `prettier --check ...` |
+| `test` / `typecheck` / `lint` / `format:check` | `jest` / `tsc --noEmit` / `eslint .` / `prettier --check ...` |
 
 WHY Vite のプロキシを使うのか: フロントと API を同一オリジンにすると、`SameSite=Strict` の refresh Cookie が
 本番と同じように送られる（`vite.config.ts`）。Vite のプロキシは `/api` だけなので、`dev:server` は別に起動する。

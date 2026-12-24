@@ -6,10 +6,12 @@ import { logError, logWarn } from './http/log';
 import {
   createPrismaEntryRepository,
   createPrismaProjectRepository,
+  createPrismaOrderRepository,
   createPrismaRefreshTokenRepository,
   createPrismaUserRepository,
 } from './repositories/prisma-repositories';
 import { createAuthService } from './services/auth-service';
+import { createOrderService } from './services/order-service';
 import { createTokenService } from './services/token-service';
 
 const main = async (): Promise<void> => {
@@ -36,6 +38,7 @@ const main = async (): Promise<void> => {
     users,
     entries: createPrismaEntryRepository(prisma),
     projects: createPrismaProjectRepository(prisma),
+    orderService: createOrderService({ orders: createPrismaOrderRepository(prisma) }),
     accessTtlSec: config.accessTtlSec,
     refreshTtlSec: config.refreshTtlSec,
     rateLimit: { max: config.authRateLimitPerHour, windowSec: 3600 },
