@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import {
   EntryOwnerNotFoundError,
+  ProjectInUseError,
+  type ProjectRecord,
   type EntryRecord,
   type EntryRepository,
   type ProjectRepository,
@@ -80,11 +82,33 @@ export interface FakeEntryRepository extends EntryRepository {
   rows: EntryRecord[];
 }
 
+export interface FakeProjectRepository extends ProjectRepository {
+  rows: ProjectRecord[];
+}
+
+/**
+ * `inUse` lists projects that have time recorded against them: deleting one fails like the
+ * RESTRICT foreign key does in Postgres.
+ */
 export const createFakeProjectRepository = (
-  projects: readonly { id: string }[] = [],
-): ProjectRepository => ({
-  findById: async (id) => projects.find((project) => project.id === id) ?? null,
-});
+  projects: readonly ProjectRecord[] = [],
+  inUse: readonly string[] = [],
+): FakeProjectRepository => {
+  const rows = [...projects];
+  return {
+    rows,
+    findById: async (id) => rows.find((project) => project.id === id) ?? null,
+    delete: async (id, ownerId) => {
+      if (inUse.includes(id)) throw new ProjectInUseError();
+      const index = rows.findIndex(
+        (project) => project.id === id && project.createdById === ownerId,
+      );
+      if (index === -1) return false;
+      rows.splice(index, 1);
+      return true;
+    },
+  };
+};
 
 /** Like the foreign key: an entry can only be inserted for a user that is still in `owners`. */
 export const createFakeEntryRepository = (

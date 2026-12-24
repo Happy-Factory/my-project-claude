@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "jest",
     "test:coverage": "jest --coverage",
+    "test:db": "jest --testPathPatterns \\.db\\.test\\.ts$",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

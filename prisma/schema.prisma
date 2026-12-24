@@ -20,18 +20,19 @@ model Task {
 }
 
 model User {
-  id            String         @id @db.Uuid
+  id              String         @id @db.Uuid
   /// Always lowercase: login lowercases before looking it up. Enforced by the CHECK constraint
   /// "User_email_lowercase" (migration 20261214000000), which Prisma's schema cannot express.
-  email         String         @unique @db.VarChar(254)
-  passwordHash  String         @db.VarChar(255)
-  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  email           String         @unique @db.VarChar(254)
+  passwordHash    String         @db.VarChar(255)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
   /// Set by Prisma (@updatedAt), not the database: raw SQL writes must set it themselves.
-  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
-  Task          Task[]
-  refreshTokens RefreshToken[]
-  timeEntries   TimeEntry[]
-  orders        Order[]
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  Task            Task[]
+  refreshTokens   RefreshToken[]
+  createdProjects Project[]
+  timeEntries     TimeEntry[]
+  orders          Order[]
 }
 
 /// Immutable once placed (no PUT/DELETE); only `status` is meant to change later.
@@ -104,7 +105,10 @@ model RefreshToken {
 model Project {
   id          String      @id @default(uuid()) @db.Uuid
   name        String
+  /// Only the creator may delete the project. Null when the creator's account has been deleted.
+  createdById String?     @db.Uuid
   createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
   TimeEntries TimeEntry[]
 }
 

@@ -3,6 +3,7 @@ import {
   EntryOwnerNotFoundError,
   EntryProjectNotFoundError,
   OrderOwnerMissingError,
+  ProjectInUseError,
   type EntryRepository,
   type OrderListQuery,
   type OrderRecord,
@@ -18,12 +19,24 @@ export type EntryDb = Pick<PrismaClient, 'timeEntry'>;
 export type ProjectDb = Pick<PrismaClient, 'project'>;
 
 export const createPrismaProjectRepository = (db: ProjectDb): ProjectRepository => ({
-  findById: (id) => db.project.findUnique({ where: { id }, select: { id: true } }),
+  findById: (id) =>
+    db.project.findUnique({ where: { id }, select: { id: true, createdById: true } }),
+  delete: async (id, ownerId) => {
+    try {
+      const { count } = await db.project.deleteMany({ where: { id, createdById: ownerId } });
+      return count > 0;
+    } catch (error: unknown) {
+      // TimeEntry.projectId is RESTRICT: Postgres refuses the delete while entries reference it.
+      if (violatedForeignKey(error) === TIME_ENTRY_PROJECT_FK) throw new ProjectInUseError();
+      throw error;
+    }
+  },
 });
 
 /** Prisma's code for a foreign key violation on write (checked against Postgres). */
 const FOREIGN_KEY_VIOLATION_CODE = 'P2003';
-const FOREIGN_KEY_KIND = 'ForeignKeyConstraintViolation';
+// A delete that the RESTRICT foreign key refuses is reported with kind RestrictViolation.
+const FOREIGN_KEY_KINDS = ['ForeignKeyConstraintViolation', 'RestrictViolation'];
 // Constraint names Prisma generates from the schema: <Table>_<column>_fkey.
 const TIME_ENTRY_OWNER_FK = 'TimeEntry_userId_fkey';
 const TIME_ENTRY_PROJECT_FK = 'TimeEntry_projectId_fkey';
@@ -39,7 +52,9 @@ const violatedForeignKey = (error: unknown): string | undefined => {
   if (!('code' in error) || error.code !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
   const meta: unknown = 'meta' in error ? error.meta : undefined;
   const cause = readDriverCause(meta);
-  return cause?.kind === FOREIGN_KEY_KIND ? cause.constraint?.index : undefined;
+  return cause?.kind !== undefined && FOREIGN_KEY_KINDS.includes(cause.kind)
+    ? cause.constraint?.index
+    : undefined;
 };
 
 const readDriverCause = (meta: unknown): ForeignKeyCause | undefined => {
