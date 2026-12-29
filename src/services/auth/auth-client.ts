@@ -36,6 +36,9 @@ export interface AuthClientOptions {
 const RACE_RETRIES = 2;
 const RACE_RETRY_DELAY_MS = 300;
 
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
+
 /** Codes the client raises itself, for failures where the server sent no usable error. */
 export const CLIENT_ERROR_CODES = {
   UNKNOWN_ERROR: 'UNKNOWN_ERROR',
@@ -132,7 +135,7 @@ export const createAuthClient = ({
     }
 
     const body = await readJson(res);
-    if (res.status === 409 && body?.error?.code === ERROR_CODES.REFRESH_RACE) {
+    if (res.status === HTTP_CONFLICT && body?.error?.code === ERROR_CODES.REFRESH_RACE) {
       if (attempt >= RACE_RETRIES) {
         // Still a race, not a rejected session: keep the token rather than signing the user out.
         warn('refresh', `gave up after ${attempt + 1} attempts racing another tab`);
@@ -147,7 +150,7 @@ export const createAuthClient = ({
       warn('refresh', `session could not be refreshed (HTTP ${res.status})`);
       // Only 401 means the session is gone. A 429 or an outage is temporary, like being offline:
       // signing the user out for it would turn a brief server problem into a forced re-login.
-      if (res.status === 401) tokenStore.clear();
+      if (res.status === HTTP_UNAUTHORIZED) tokenStore.clear();
       return null;
     }
     tokenStore.save(token);
