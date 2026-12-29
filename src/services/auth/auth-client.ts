@@ -61,7 +61,8 @@ export class AuthRequestError extends Error {
 }
 
 const warn = (fn: string, reason: string): void => {
-  console.warn(`${new Date().toISOString()} authClient.${fn}: ${reason}`);
+  // Fixed '%s' format: the reason must not be read as format specifiers.
+  console.warn('%s', `${new Date().toISOString()} authClient.${fn}: ${reason}`);
 };
 
 /** The contract's shape with every field unverified: the body came over the network. */

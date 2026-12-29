@@ -20,6 +20,7 @@ describe('formatJoinedDate', () => {
 
     expect(formatJoinedDate('not-a-date')).toBeNull();
     expect(spy).toHaveBeenCalledWith(
+      '%s',
       expect.stringMatching(/^\S+ formatJoinedDate: invalid date "not-a-date"/),
     );
 
