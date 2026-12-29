@@ -64,7 +64,7 @@ Browser                                   API server                      DB
 ```json
 {
   "success": true,
-  "data": { "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "tokenType": "Bearer", "expiresIn": 900 },
+  "data": { "accessToken": "eyJ...", "tokenType": "Bearer", "expiresIn": 900 },
   "timestamp": "2026-12-14T09:00:00.000Z",
   "version": "1.0"
 }
