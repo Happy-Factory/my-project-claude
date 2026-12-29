@@ -5,6 +5,7 @@ import {
   OrderOwnerMissingError,
   ProjectInUseError,
   type EntryRepository,
+  type OrderCursor,
   type OrderListQuery,
   type OrderRecord,
   type OrderRepository,
@@ -46,11 +47,14 @@ interface ForeignKeyCause {
   constraint?: { index?: string };
 }
 
+const prismaCodeOf = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+
 /** Name of the foreign key a failed write violated, or undefined for any other error. */
 const violatedForeignKey = (error: unknown): string | undefined => {
-  if (typeof error !== 'object' || error === null) return undefined;
-  if (!('code' in error) || error.code !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
-  const meta: unknown = 'meta' in error ? error.meta : undefined;
+  if (prismaCodeOf(error) !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
+  // prismaCodeOf only finds a code on a non-null object, so error is one here.
+  const meta: unknown = (error as { meta?: unknown }).meta;
   const cause = readDriverCause(meta);
   return cause?.kind !== undefined && FOREIGN_KEY_KINDS.includes(cause.kind)
     ? cause.constraint?.index
@@ -90,24 +94,30 @@ export const createPrismaUserRepository = (db: UserDb): UserRepository => ({
   findById: (id) => db.user.findUnique({ where: { id }, select: PUBLIC_USER_SELECT }),
 });
 
+/** Either the client itself or the client inside a $transaction. */
+type RefreshTokenClient = Pick<PrismaClient, 'refreshToken'>;
+
+/** Revokes the token if it is still active; true only for the caller that revoked it. */
+const revokeIfActive = async (
+  client: RefreshTokenClient,
+  id: string,
+  at: Date,
+): Promise<boolean> => {
+  // A conditional UPDATE is atomic in Postgres: of two racing refreshes, only one sees count 1.
+  const { count } = await client.refreshToken.updateMany({
+    where: { id, revokedAt: null },
+    data: { revokedAt: at },
+  });
+  return count === 1;
+};
+
 export const createPrismaRefreshTokenRepository = (db: RefreshTokenDb): RefreshTokenRepository => ({
   create: (data) => db.refreshToken.create({ data }),
   findByHash: (tokenHash) => db.refreshToken.findUnique({ where: { tokenHash } }),
-  revoke: async (id, at) => {
-    // A conditional UPDATE is atomic in Postgres: of two racing refreshes, only one sees count 1.
-    const { count } = await db.refreshToken.updateMany({
-      where: { id, revokedAt: null },
-      data: { revokedAt: at },
-    });
-    return count === 1;
-  },
+  revoke: (id, at) => revokeIfActive(db, id, at),
   rotate: (id, at, next) =>
     db.$transaction(async (tx) => {
-      const { count } = await tx.refreshToken.updateMany({
-        where: { id, revokedAt: null },
-        data: { revokedAt: at },
-      });
-      if (count !== 1) return null;
+      if (!(await revokeIfActive(tx, id, at))) return null;
       return tx.refreshToken.create({ data: next });
     }),
   revokeFamily: async (familyId, at) => {
@@ -146,13 +156,23 @@ const toOrderRecord = ({
   })),
 });
 
-const prismaCodeOf = (error: unknown): unknown =>
-  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-
 const UNIQUE_VIOLATION = 'P2002';
-// The only foreign key an order insert can break is Order.userId (its items reference the order
-// created in the same statement), so this always means the user row is gone.
-const FOREIGN_KEY_VIOLATION = 'P2003';
+
+/** from is inclusive and to is exclusive; no condition when neither is given. */
+const orderedAtRange = (from?: Date, to?: Date): Prisma.OrderWhereInput =>
+  from || to ? { orderedAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {};
+
+// Keyset paging: strictly after the cursor in (orderedAt DESC, id DESC) order, so rows inserted
+// meanwhile never shift a page the way OFFSET would.
+const afterCursor = (cursor?: OrderCursor): Prisma.OrderWhereInput =>
+  cursor
+    ? {
+        OR: [
+          { orderedAt: { lt: cursor.orderedAt } },
+          { orderedAt: cursor.orderedAt, id: { lt: cursor.id } },
+        ],
+      }
+    : {};
 
 const listWhere = ({
   userId,
@@ -163,29 +183,18 @@ const listWhere = ({
 }: OrderListQuery): Prisma.OrderWhereInput => ({
   userId,
   ...(status ? { status } : {}),
-  ...(from || to
-    ? { orderedAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }
-    : {}),
-  // Keyset paging: strictly after the cursor in (orderedAt DESC, id DESC) order, so rows inserted
-  // meanwhile never shift a page the way OFFSET would.
-  ...(cursor
-    ? {
-        OR: [
-          { orderedAt: { lt: cursor.orderedAt } },
-          { orderedAt: cursor.orderedAt, id: { lt: cursor.id } },
-        ],
-      }
-    : {}),
+  ...orderedAtRange(from, to),
+  ...afterCursor(cursor),
 });
 
 export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
-  const findByKey = async (userId: string, idempotencyKey: string) => {
-    const row = await db.order.findUnique({
-      where: { userId_idempotencyKey: { userId, idempotencyKey } },
-      include: ORDER_INCLUDE,
-    });
+  const findOne = async (where: Prisma.OrderWhereUniqueInput): Promise<OrderRecord | null> => {
+    const row = await db.order.findUnique({ where, include: ORDER_INCLUDE });
     return row ? toOrderRecord(row) : null;
   };
+
+  const findByKey = (userId: string, idempotencyKey: string) =>
+    findOne({ userId_idempotencyKey: { userId, idempotencyKey } });
 
   return {
     createOnce: async ({ items, ...order }) => {
@@ -203,7 +212,9 @@ export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
         return { order: toOrderRecord(row), created: true };
       } catch (error) {
         const code = prismaCodeOf(error);
-        if (code === FOREIGN_KEY_VIOLATION) throw new OrderOwnerMissingError();
+        // The only foreign key an order insert can break is Order.userId (its items reference the
+        // order created in the same statement), so this always means the user row is gone.
+        if (code === FOREIGN_KEY_VIOLATION_CODE) throw new OrderOwnerMissingError();
         // Two requests with the same key raced past the lookup: the unique index let one win.
         if (code !== UNIQUE_VIOLATION) throw error;
         const winner = await findByKey(order.userId, order.idempotencyKey);
@@ -211,10 +222,7 @@ export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
         return { order: winner, created: false };
       }
     },
-    findById: async (id) => {
-      const row = await db.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
-      return row ? toOrderRecord(row) : null;
-    },
+    findById: (id) => findOne({ id }),
     listByUser: async (query) => {
       const rows = await db.order.findMany({
         where: listWhere(query),
