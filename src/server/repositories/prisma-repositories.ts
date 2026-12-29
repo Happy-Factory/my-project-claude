@@ -94,24 +94,30 @@ export const createPrismaUserRepository = (db: UserDb): UserRepository => ({
   findById: (id) => db.user.findUnique({ where: { id }, select: PUBLIC_USER_SELECT }),
 });
 
+/** Either the client itself or the client inside a $transaction. */
+type RefreshTokenClient = Pick<PrismaClient, 'refreshToken'>;
+
+/** Revokes the token if it is still active; true only for the caller that revoked it. */
+const revokeIfActive = async (
+  client: RefreshTokenClient,
+  id: string,
+  at: Date,
+): Promise<boolean> => {
+  // A conditional UPDATE is atomic in Postgres: of two racing refreshes, only one sees count 1.
+  const { count } = await client.refreshToken.updateMany({
+    where: { id, revokedAt: null },
+    data: { revokedAt: at },
+  });
+  return count === 1;
+};
+
 export const createPrismaRefreshTokenRepository = (db: RefreshTokenDb): RefreshTokenRepository => ({
   create: (data) => db.refreshToken.create({ data }),
   findByHash: (tokenHash) => db.refreshToken.findUnique({ where: { tokenHash } }),
-  revoke: async (id, at) => {
-    // A conditional UPDATE is atomic in Postgres: of two racing refreshes, only one sees count 1.
-    const { count } = await db.refreshToken.updateMany({
-      where: { id, revokedAt: null },
-      data: { revokedAt: at },
-    });
-    return count === 1;
-  },
+  revoke: (id, at) => revokeIfActive(db, id, at),
   rotate: (id, at, next) =>
     db.$transaction(async (tx) => {
-      const { count } = await tx.refreshToken.updateMany({
-        where: { id, revokedAt: null },
-        data: { revokedAt: at },
-      });
-      if (count !== 1) return null;
+      if (!(await revokeIfActive(tx, id, at))) return null;
       return tx.refreshToken.create({ data: next });
     }),
   revokeFamily: async (familyId, at) => {
