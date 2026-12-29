@@ -18,6 +18,7 @@ interface Bucket {
 }
 
 const DEFAULT_SWEEP_THRESHOLD = 10_000;
+const MS_PER_SECOND = 1000;
 
 /**
  * Fixed-window counter kept in process memory. Enough for a single instance; with several
@@ -31,7 +32,7 @@ export const createRateLimiter = ({
   sweepThreshold = DEFAULT_SWEEP_THRESHOLD,
 }: RateLimiterOptions): RequestHandler => {
   const buckets = new Map<string, Bucket>();
-  const windowMs = windowSec * 1000;
+  const windowMs = windowSec * MS_PER_SECOND;
 
   const sweep = (at: number) => {
     buckets.forEach((bucket, key) => {
@@ -53,7 +54,7 @@ export const createRateLimiter = ({
     bucket.count += 1;
     if (bucket.count > max) {
       // Rounded up: a client that waits exactly this long must not be rejected again.
-      res.set('Retry-After', String(Math.ceil((bucket.resetAt - at) / 1000)));
+      res.set('Retry-After', String(Math.ceil((bucket.resetAt - at) / MS_PER_SECOND)));
       throw new AppError(429, ERROR_CODES.RATE_LIMITED, 'Too many requests, try again later');
     }
     next();
