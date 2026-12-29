@@ -1,3 +1,4 @@
+import { format } from 'node:util';
 import { AuthRequestError, createAuthClient } from '../../../src/services/auth/auth-client';
 import { createMemoryStorage } from '../../../src/services/auth/memory-storage';
 import { createTokenStore } from '../../../src/services/auth/token-store';
@@ -110,6 +111,7 @@ describe('authClient', () => {
       await expect(build().refresh()).resolves.toBeNull();
       expect(tokenStore.get()).toBe(token);
       expect(console.warn).toHaveBeenCalledWith(
+        '%s',
         expect.stringMatching(/^\S+ authClient\.refresh: /),
       );
     });
@@ -145,8 +147,17 @@ describe('authClient', () => {
       await expect(build().refresh()).resolves.toBeNull();
       expect(tokenStore.get()).toBe(token);
       expect(console.warn).toHaveBeenCalledWith(
+        '%s',
         expect.stringMatching(/^\S+ authClient\.refresh: /),
       );
+    });
+
+    it('logs an error message containing format specifiers literally', async () => {
+      fetchFn.mockRejectedValue(new TypeError('boom %s%o'));
+
+      await expect(build().refresh()).resolves.toBeNull();
+      const line = format(...(console.warn as jest.Mock).mock.calls[0]);
+      expect(line).toContain('authClient.refresh: request failed: boom %s%o');
     });
   });
 

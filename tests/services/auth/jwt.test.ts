@@ -45,7 +45,7 @@ describe('decodeJwt', () => {
     ['ペイロードがオブジェクトでない', `header.${encodeSegment('123')}.sig`],
   ])('%s場合は null を返し、原因をログに残す', (_, token) => {
     expect(decodeJwt(token)).toBeNull();
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/^\S+ decodeJwt: /));
+    expect(warnSpy).toHaveBeenCalledWith('%s', expect.stringMatching(/^\S+ decodeJwt: /));
   });
 
   it.each([
