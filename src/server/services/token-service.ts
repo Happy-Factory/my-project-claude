@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import { ERROR_CODES } from '../../api/contract';
+import { MS_PER_SECOND } from '../../utils/time';
 import { AppError, unauthorized } from '../http/errors';
 import { logWarn } from '../http/log';
 
@@ -32,7 +33,7 @@ export const createTokenService = ({
   const key = new TextEncoder().encode(secret);
 
   const issueAccessToken = (userId: string): Promise<string> => {
-    const iat = Math.floor(now() / 1000);
+    const iat = Math.floor(now() / MS_PER_SECOND);
     return (
       new SignJWT({})
         .setProtectedHeader({ alg: ALGORITHM, typ: 'JWT' })

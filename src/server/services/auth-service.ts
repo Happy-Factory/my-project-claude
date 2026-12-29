@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { ERROR_CODES } from '../../api/contract';
+import { MS_PER_SECOND } from '../../utils/time';
 import { AppError, unauthorized } from '../http/errors';
 import { logWarn } from '../http/log';
 import type {
@@ -86,7 +87,7 @@ export const createAuthService = ({
 }: AuthServiceDeps): AuthService => {
   const newRefreshToken = (userId: string, familyId: string): IssuedRefreshToken => {
     const refreshToken = tokenService.generateRefreshToken();
-    const refreshExpiresAt = new Date(now() + refreshTtlSec * 1000);
+    const refreshExpiresAt = new Date(now() + refreshTtlSec * MS_PER_SECOND);
     const row: NewRefreshToken = {
       userId,
       familyId,
@@ -132,7 +133,7 @@ export const createAuthService = ({
     if (record.revokedAt !== null) {
       // A race only if the token was rotated (a live successor exists), not logged out or killed.
       // Nothing is issued for the stale token, so a thief inside the window gains nothing.
-      const withinGrace = at.getTime() - record.revokedAt.getTime() < reuseGraceSec * 1000;
+      const withinGrace = at.getTime() - record.revokedAt.getTime() < reuseGraceSec * MS_PER_SECOND;
       if (withinGrace && (await refreshTokens.hasActiveToken(record.familyId, at))) {
         throw refreshRace();
       }
