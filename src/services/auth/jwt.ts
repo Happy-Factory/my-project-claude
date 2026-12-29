@@ -12,6 +12,11 @@ export interface ExpiryOptions {
 // RFC 7515 forbids padding, but some issuers emit it anyway; rejecting it would log users out.
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+={0,2}$/;
 
+/** header.payload.signature */
+const JWT_SEGMENT_COUNT = 3;
+/** Base64 encodes in 4-character blocks; atob needs the input padded to a whole block. */
+const BASE64_BLOCK_SIZE = 4;
+
 const warn = (fn: string, reason: string): void => {
   // The token itself is a credential, so only the reason is logged.
   console.warn(`[DEBUG] ${new Date().toISOString()} ${fn}: ${reason}`);
@@ -19,7 +24,10 @@ const warn = (fn: string, reason: string): void => {
 
 const decodeBase64Url = (segment: string): string => {
   const base64 = segment.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+  const padded = base64.padEnd(
+    base64.length + ((BASE64_BLOCK_SIZE - (base64.length % BASE64_BLOCK_SIZE)) % BASE64_BLOCK_SIZE),
+    '=',
+  );
   const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
   // atob yields one char per byte; JWT payloads are UTF-8, so multibyte names need decoding.
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -34,8 +42,8 @@ const decodeBase64Url = (segment: string): string => {
  */
 export const decodeJwt = (token: string): JwtPayload | null => {
   const segments = token.split('.');
-  if (segments.length !== 3) {
-    warn('decodeJwt', `expected 3 segments, got ${segments.length}`);
+  if (segments.length !== JWT_SEGMENT_COUNT) {
+    warn('decodeJwt', `expected ${JWT_SEGMENT_COUNT} segments, got ${segments.length}`);
     return null;
   }
 
