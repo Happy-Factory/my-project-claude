@@ -109,7 +109,9 @@ describe('authClient', () => {
 
       await expect(build().refresh()).resolves.toBeNull();
       expect(tokenStore.get()).toBe(token);
-      expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/\[DEBUG\].*refresh/));
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^\S+ authClient\.refresh: /),
+      );
     });
 
     it('retries after a REFRESH_RACE, by when the other tab has stored the rotated cookie', async () => {
@@ -142,7 +144,9 @@ describe('authClient', () => {
 
       await expect(build().refresh()).resolves.toBeNull();
       expect(tokenStore.get()).toBe(token);
-      expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/\[DEBUG\].*refresh/));
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^\S+ authClient\.refresh: /),
+      );
     });
   });
 

@@ -138,7 +138,7 @@ describe('createTokenStore', () => {
     expect(() => store.clear()).not.toThrow();
     expect(console.warn).toHaveBeenCalledWith(
       '%s',
-      expect.stringContaining('QuotaExceededError'),
+      expect.stringMatching(/^\S+ tokenStore\.\w+: storage failed: .*QuotaExceededError/),
       expect.any(Error),
     );
   });

@@ -19,7 +19,7 @@ const BASE64_BLOCK_SIZE = 4;
 
 const warn = (fn: string, reason: string): void => {
   // The token itself is a credential, so only the reason is logged.
-  console.warn(`[DEBUG] ${new Date().toISOString()} ${fn}: ${reason}`);
+  console.warn(`${new Date().toISOString()} ${fn}: ${reason}`);
 };
 
 const decodeBase64Url = (segment: string): string => {

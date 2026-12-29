@@ -61,7 +61,7 @@ export class AuthRequestError extends Error {
 }
 
 const warn = (fn: string, reason: string): void => {
-  console.warn(`[DEBUG] ${new Date().toISOString()} authClient.${fn}: ${reason}`);
+  console.warn(`${new Date().toISOString()} authClient.${fn}: ${reason}`);
 };
 
 /** The contract's shape with every field unverified: the body came over the network. */

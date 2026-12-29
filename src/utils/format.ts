@@ -9,9 +9,7 @@ export const formatCount = (value: number): string => countFormatter.format(valu
 export const formatJoinedDate = (iso: string): string | null => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    console.warn(
-      `[DEBUG] ${new Date().toISOString()} formatJoinedDate: invalid date "${iso}", row hidden`,
-    );
+    console.warn(`${new Date().toISOString()} formatJoinedDate: invalid date "${iso}", row hidden`);
     return null;
   }
   return `${date.getFullYear()}年${date.getMonth() + 1}月`;

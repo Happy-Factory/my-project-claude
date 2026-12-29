@@ -30,7 +30,7 @@ const warn = (fn: string, error: unknown): void => {
   // Fixed '%s' format: the reason must not be read as format specifiers.
   console.warn(
     '%s',
-    `[DEBUG] ${new Date().toISOString()} tokenStore.${fn}: storage failed: ${reason}`,
+    `${new Date().toISOString()} tokenStore.${fn}: storage failed: ${reason}`,
     error,
   );
 };
