@@ -1,6 +1,8 @@
 import type { AuthClient, FetchLike, FetchResponse } from './auth-client';
 import type { TokenStore } from './token-store';
 
+const HTTP_UNAUTHORIZED = 401;
+
 export interface ApiClientOptions {
   tokenStore: TokenStore;
   authClient: AuthClient;
@@ -49,7 +51,7 @@ export const createApiClient = ({
 
     const res = await send(path, init, token);
     // Retry at most once: a second 401 means the user really lacks access, not a stale token.
-    if (res.status !== 401 || refreshed) return res;
+    if (res.status !== HTTP_UNAUTHORIZED || refreshed) return res;
 
     const fresh = await refreshOnce();
     return fresh === null ? res : send(path, init, fresh);
