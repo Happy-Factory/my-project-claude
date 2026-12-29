@@ -1,3 +1,5 @@
+import { MS_PER_SECOND } from '../../utils/time';
+
 export type JwtPayload = Record<string, unknown> & { exp?: unknown };
 
 export interface ExpiryOptions {
@@ -72,7 +74,7 @@ export const isTokenExpired = (
     warn('isTokenExpired', 'exp claim is missing or not a number');
     return true;
   }
-  const nowSec = now() / 1000;
+  const nowSec = now() / MS_PER_SECOND;
   // A negative leeway would extend the token's life past exp, defeating the fail-closed rule.
   return payload.exp - Math.max(0, leewaySec) <= nowSec;
 };

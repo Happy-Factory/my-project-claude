@@ -1,3 +1,5 @@
+import { MS_PER_SECOND } from '../../utils/time';
+
 export interface LoginThrottleOptions {
   /** Failed logins allowed per account within one window; the next attempt is refused. */
   maxFailures: number;
@@ -33,7 +35,7 @@ export const createLoginThrottle = ({
   sweepThreshold = DEFAULT_SWEEP_THRESHOLD,
 }: LoginThrottleOptions): LoginThrottle => {
   const entries = new Map<string, Entry>();
-  const windowMs = windowSec * 1000;
+  const windowMs = windowSec * MS_PER_SECOND;
 
   const live = (key: string, at: number): Entry | undefined => {
     const entry = entries.get(key);
@@ -51,7 +53,7 @@ export const createLoginThrottle = ({
     const entry = live(key, at);
     if (!entry || entry.failures < maxFailures) return null;
     // Rounded up: a client that waits exactly this long must not be refused again.
-    return Math.ceil((entry.resetAt - at) / 1000);
+    return Math.ceil((entry.resetAt - at) / MS_PER_SECOND);
   };
 
   const recordFailure = (key: string): void => {

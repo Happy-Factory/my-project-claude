@@ -1,6 +1,7 @@
 import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import type { SessionData } from '../../api/contract';
+import { MS_PER_SECOND } from '../../utils/time';
 import { AppError } from '../http/errors';
 import { ok } from '../http/response';
 import { parseBody } from '../http/validate';
@@ -45,7 +46,7 @@ export const createAuthRouter = ({
   const sendSession = (res: Response, session: Session) => {
     res.cookie(REFRESH_COOKIE, session.refreshToken, {
       ...COOKIE_BASE,
-      maxAge: refreshTtlSec * 1000,
+      maxAge: refreshTtlSec * MS_PER_SECOND,
     });
     const data: SessionData = {
       accessToken: session.accessToken,

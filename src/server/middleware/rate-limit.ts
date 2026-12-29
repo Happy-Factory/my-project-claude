@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from 'express';
 import { ERROR_CODES } from '../../api/contract';
+import { MS_PER_SECOND } from '../../utils/time';
 import { AppError } from '../http/errors';
 
 export interface RateLimiterOptions {
@@ -18,7 +19,6 @@ interface Bucket {
 }
 
 const DEFAULT_SWEEP_THRESHOLD = 10_000;
-const MS_PER_SECOND = 1000;
 
 /**
  * Fixed-window counter kept in process memory. Enough for a single instance; with several
