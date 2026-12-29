@@ -5,6 +5,7 @@ import {
   OrderOwnerMissingError,
   ProjectInUseError,
   type EntryRepository,
+  type OrderCursor,
   type OrderListQuery,
   type OrderRecord,
   type OrderRepository,
@@ -151,6 +152,22 @@ const toOrderRecord = ({
 
 const UNIQUE_VIOLATION = 'P2002';
 
+/** from is inclusive and to is exclusive; no condition when neither is given. */
+const orderedAtRange = (from?: Date, to?: Date): Prisma.OrderWhereInput =>
+  from || to ? { orderedAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {};
+
+// Keyset paging: strictly after the cursor in (orderedAt DESC, id DESC) order, so rows inserted
+// meanwhile never shift a page the way OFFSET would.
+const afterCursor = (cursor?: OrderCursor): Prisma.OrderWhereInput =>
+  cursor
+    ? {
+        OR: [
+          { orderedAt: { lt: cursor.orderedAt } },
+          { orderedAt: cursor.orderedAt, id: { lt: cursor.id } },
+        ],
+      }
+    : {};
+
 const listWhere = ({
   userId,
   cursor,
@@ -160,19 +177,8 @@ const listWhere = ({
 }: OrderListQuery): Prisma.OrderWhereInput => ({
   userId,
   ...(status ? { status } : {}),
-  ...(from || to
-    ? { orderedAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }
-    : {}),
-  // Keyset paging: strictly after the cursor in (orderedAt DESC, id DESC) order, so rows inserted
-  // meanwhile never shift a page the way OFFSET would.
-  ...(cursor
-    ? {
-        OR: [
-          { orderedAt: { lt: cursor.orderedAt } },
-          { orderedAt: cursor.orderedAt, id: { lt: cursor.id } },
-        ],
-      }
-    : {}),
+  ...orderedAtRange(from, to),
+  ...afterCursor(cursor),
 });
 
 export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
