@@ -4,6 +4,7 @@ import {
   type SessionData,
   type SuccessBody,
 } from '../../api/contract';
+import { HTTP_CONFLICT, HTTP_UNAUTHORIZED } from './http-status';
 import type { TokenStore } from './token-store';
 
 /** The subset of fetch we use, so tests can inject a stub without a global fetch. */
@@ -35,9 +36,6 @@ export interface AuthClientOptions {
  */
 const RACE_RETRIES = 2;
 const RACE_RETRY_DELAY_MS = 300;
-
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_CONFLICT = 409;
 
 /** Codes the client raises itself, for failures where the server sent no usable error. */
 export const CLIENT_ERROR_CODES = {
