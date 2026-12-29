@@ -18,5 +18,3 @@ allowed-tools: Read Grep Glob Bash(git diff *) Bash(git log *)
    ## 変更理由
    ## 動作確認
    ## レビュー観点 (Critical/High 0 件の確認結果)
-
-4. 回答は日本語でお願いします。
