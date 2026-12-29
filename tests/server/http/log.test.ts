@@ -14,10 +14,10 @@ describe('server log helpers', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('logWarn prints the prefix, function name and message', () => {
+  it('logWarn prints the timestamp, function name and message', () => {
     logWarn('main', 'API listening');
 
-    expect(printed(warnSpy)).toMatch(/^\[DEBUG\] \S+ main: API listening$/);
+    expect(printed(warnSpy)).toMatch(/^\S+ main: API listening$/);
   });
 
   it('logWarn prints format specifiers in the message literally', () => {

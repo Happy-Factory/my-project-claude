@@ -89,7 +89,7 @@ Browser                                   API server                      DB
 - `error.details` は `VALIDATION_ERROR` のときだけ付く。キーはフィールドのパス（ルートの問題は `_`）、
   値はメッセージの配列。メッセージ文言は Zod が生成するもので、契約には含まれない。
 - `AppError` 以外の例外は 500 `INTERNAL_ERROR` / `"Something went wrong"` になり、内部メッセージは
-  返さない（サーバログには `[DEBUG]` 付きで出る）。
+  返さない（サーバログにはスタックトレース付きで出る）。
 - 204 はボディなし。
 
 ### 全エンドポイント共通で起こりうるエラー

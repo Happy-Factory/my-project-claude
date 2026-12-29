@@ -23,6 +23,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <ProfilePage profile={sampleProfile} onEdit={() => console.log('[DEBUG] onEdit clicked')} />
+    <ProfilePage profile={sampleProfile} onEdit={() => console.log('onEdit clicked')} />
   </StrictMode>,
 );

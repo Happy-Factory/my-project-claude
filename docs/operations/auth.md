@@ -166,5 +166,5 @@ Vite のプロキシ先は `http://localhost:3000` 固定なので、`PORT` を�
 Cookie には `Secure` が付く。`http://localhost` は主要ブラウザで安全なコンテキストとして扱われるので
 開発時も送られるが、`localhost` 以外のホスト名で HTTP 接続すると Cookie は保存されない。
 
-サーバのログは `[DEBUG] <ISO 時刻> <関数名>: <メッセージ>` の形式で標準エラーに出る（`src/server/http/log.ts`）。
+サーバのログは `<ISO 時刻> <関数名>: <メッセージ>` の形式で標準エラーに出る（`src/server/http/log.ts`）。
 SIGINT / SIGTERM で接続を閉じてから Prisma を切断して終了する。

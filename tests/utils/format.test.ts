@@ -19,7 +19,9 @@ describe('formatJoinedDate', () => {
     const spy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
     expect(formatJoinedDate('not-a-date')).toBeNull();
-    expect(spy).toHaveBeenCalledWith(expect.stringContaining('not-a-date'));
+    expect(spy).toHaveBeenCalledWith(
+      expect.stringMatching(/^\S+ formatJoinedDate: invalid date "not-a-date"/),
+    );
 
     spy.mockRestore();
   });
