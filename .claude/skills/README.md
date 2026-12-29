@@ -15,8 +15,10 @@
 
 - 4つすべて `disable-model-invocation: true` で明示起動限定
 - `git commit` / `git push` / `gh pr create` / `git tag <name>` の副作用コマンドは
-  `allowed-tools` に含めない（読み取り系のみ）
-- `pr-description` と `release-prep` は `context: fork` で diff/ログ全体を fork に逃がす
+  `allowed-tools` に含めない。ファイルを書き換えるのは `release-prep` だけ
+  （`CHANGELOG.md` と、`npm version` による `package.json` / `package-lock.json`）
+- `pr-description` と `release-prep` は `context: fork` で diff/ログ全体を fork に逃がす。
+  `pr-description` は読み取り専用の `Explore`、ファイルを編集する `release-prep` は `general-purpose` で動く
 
 ## 呼び出し例
 
