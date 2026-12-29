@@ -176,13 +176,13 @@ const listWhere = ({
 });
 
 export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
-  const findByKey = async (userId: string, idempotencyKey: string) => {
-    const row = await db.order.findUnique({
-      where: { userId_idempotencyKey: { userId, idempotencyKey } },
-      include: ORDER_INCLUDE,
-    });
+  const findOne = async (where: Prisma.OrderWhereUniqueInput): Promise<OrderRecord | null> => {
+    const row = await db.order.findUnique({ where, include: ORDER_INCLUDE });
     return row ? toOrderRecord(row) : null;
   };
+
+  const findByKey = (userId: string, idempotencyKey: string) =>
+    findOne({ userId_idempotencyKey: { userId, idempotencyKey } });
 
   return {
     createOnce: async ({ items, ...order }) => {
@@ -210,10 +210,7 @@ export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
         return { order: winner, created: false };
       }
     },
-    findById: async (id) => {
-      const row = await db.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
-      return row ? toOrderRecord(row) : null;
-    },
+    findById: (id) => findOne({ id }),
     listByUser: async (query) => {
       const rows = await db.order.findMany({
         where: listWhere(query),
