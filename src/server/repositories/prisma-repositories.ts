@@ -46,11 +46,14 @@ interface ForeignKeyCause {
   constraint?: { index?: string };
 }
 
+const prismaCodeOf = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+
 /** Name of the foreign key a failed write violated, or undefined for any other error. */
 const violatedForeignKey = (error: unknown): string | undefined => {
-  if (typeof error !== 'object' || error === null) return undefined;
-  if (!('code' in error) || error.code !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
-  const meta: unknown = 'meta' in error ? error.meta : undefined;
+  if (prismaCodeOf(error) !== FOREIGN_KEY_VIOLATION_CODE) return undefined;
+  // prismaCodeOf only finds a code on a non-null object, so error is one here.
+  const meta: unknown = (error as { meta?: unknown }).meta;
   const cause = readDriverCause(meta);
   return cause?.kind !== undefined && FOREIGN_KEY_KINDS.includes(cause.kind)
     ? cause.constraint?.index
@@ -146,13 +149,7 @@ const toOrderRecord = ({
   })),
 });
 
-const prismaCodeOf = (error: unknown): unknown =>
-  typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-
 const UNIQUE_VIOLATION = 'P2002';
-// The only foreign key an order insert can break is Order.userId (its items reference the order
-// created in the same statement), so this always means the user row is gone.
-const FOREIGN_KEY_VIOLATION = 'P2003';
 
 const listWhere = ({
   userId,
@@ -203,7 +200,9 @@ export const createPrismaOrderRepository = (db: OrderDb): OrderRepository => {
         return { order: toOrderRecord(row), created: true };
       } catch (error) {
         const code = prismaCodeOf(error);
-        if (code === FOREIGN_KEY_VIOLATION) throw new OrderOwnerMissingError();
+        // The only foreign key an order insert can break is Order.userId (its items reference the
+        // order created in the same statement), so this always means the user row is gone.
+        if (code === FOREIGN_KEY_VIOLATION_CODE) throw new OrderOwnerMissingError();
         // Two requests with the same key raced past the lookup: the unique index let one win.
         if (code !== UNIQUE_VIOLATION) throw error;
         const winner = await findByKey(order.userId, order.idempotencyKey);
