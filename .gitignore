@@ -4,3 +4,5 @@ dist/
 coverage/
 .env
 src/server/generated/
+__pycache__/
+*.pyc
