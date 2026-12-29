@@ -1,7 +1,6 @@
 import type { AuthClient, FetchLike, FetchResponse } from './auth-client';
+import { HTTP_UNAUTHORIZED } from './http-status';
 import type { TokenStore } from './token-store';
-
-const HTTP_UNAUTHORIZED = 401;
 
 export interface ApiClientOptions {
   tokenStore: TokenStore;
