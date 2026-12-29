@@ -47,5 +47,15 @@
       }
     ]
   },
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "allowRead": ["~/"], "denyRead": ["~/**/.env"] },
+    "credentials": {
+      "files": [
+        { "path": "~/.aws/credentials", "mode": "deny" },
+        { "path": "~/.ssh", "mode": "deny" }
+      ]
+    }
+  },
   "enabledPlugins": {}
 }
