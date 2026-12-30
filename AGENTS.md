@@ -2,7 +2,7 @@
 
 ## Project Overview
 - **Name**: E-commerce Platform
-- **Tech Stack**: Node.js, PostgreSQL, React 18, Docker
+- **Tech Stack**: Node.js, PostgreSQL, React 19, Docker
 - **Team Size**: 5 developers
 - **Deadline**: Q4 2025
 
