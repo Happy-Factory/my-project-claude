@@ -1,0 +1,2 @@
+# Documentation example: a placeholder Authorization header with YOUR_TOKEN, not a credential.
+.claude/skills/doc-generator/SKILL.md:curl-auth-header:60
