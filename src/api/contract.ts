@@ -25,6 +25,15 @@ export const ERROR_CODES = {
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
+/**
+ * Codes the client raises itself when the server sent no usable `error.code`. The server never
+ * sends these, so they are kept out of ERROR_CODES.
+ */
+export const CLIENT_ERROR_CODES = {
+  UNKNOWN_ERROR: 'UNKNOWN_ERROR',
+  MALFORMED_RESPONSE: 'MALFORMED_RESPONSE',
+} as const;
+
 export type FieldErrors = Record<string, string[]>;
 
 export interface SuccessBody<T> {

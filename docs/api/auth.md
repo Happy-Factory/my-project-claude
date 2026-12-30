@@ -367,7 +367,7 @@ Set-Cookie: refresh_token=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00
 
 ### クライアント専用のコード
 
-`CLIENT_ERROR_CODES`（`src/services/auth/auth-client.ts`）。サーバは返さない。サーバが使えるエラーを
+`CLIENT_ERROR_CODES`（`src/api/contract.ts`）。サーバは返さない。サーバが使えるエラーを
 返さなかったときに、クライアントが `AuthRequestError.code` に入れる。
 
 | code | いつ |
