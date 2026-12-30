@@ -10,14 +10,15 @@ jobs:
   migrate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
       - name: Migrate batch
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GLOB: ${{ github.event.inputs.glob }}
         run: |
-          for f in $(find ${{ github.event.inputs.glob }} -type f); do
+          for f in $(find "$GLOB" -type f); do
             claude --bare -p "Migrate $f from React class component to hooks. Return OK on success, FAIL with reason on error." \
               --allowedTools "Edit Read Bash(npm test)" \
               --output-format json | tee -a results.jsonl
