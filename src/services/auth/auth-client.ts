@@ -1,4 +1,5 @@
 import {
+  CLIENT_ERROR_CODES,
   ERROR_CODES,
   type ErrorBody,
   type SessionData,
@@ -36,12 +37,6 @@ export interface AuthClientOptions {
  */
 const RACE_RETRIES = 2;
 const RACE_RETRY_DELAY_MS = 300;
-
-/** Codes the client raises itself, for failures where the server sent no usable error. */
-export const CLIENT_ERROR_CODES = {
-  UNKNOWN_ERROR: 'UNKNOWN_ERROR',
-  MALFORMED_RESPONSE: 'MALFORMED_RESPONSE',
-} as const;
 
 export class AuthRequestError extends Error {
   constructor(
