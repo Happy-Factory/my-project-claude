@@ -98,7 +98,7 @@ export const createOrderRouter = ({
     res.status(201).location(`/api/v1/orders/${order.id}`).json(ok(order));
   });
 
-  router.get('/orders/:orderId', ...guards, async (req, res) => {
+  router.get('/orders/:orderId', ...guards, async (req: Request<{ orderId: string }>, res) => {
     // The column is a UUID: anything else could never match, and must not reach the database.
     if (!UUID_PATTERN.test(req.params.orderId)) throw notFound();
     res.json(ok(await orderService.get(callerOf(res.locals), req.params.orderId)));
